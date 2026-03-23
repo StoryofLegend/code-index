@@ -1,17 +1,15 @@
-import { dirname } from 'path'
-import { fileURLToPath } from 'url'
-import { FlatCompat } from '@eslint/eslintrc'
+import nextConfig from 'eslint-config-next'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-})
+// @typescript-eslint is bundled inside eslint-config-next — extract it so
+// custom rules referencing it can be placed in their own config block.
+const tsPlugin = nextConfig.find((c) => c.plugins?.['@typescript-eslint'])?.plugins[
+  '@typescript-eslint'
+]
 
 const eslintConfig = [
-  ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  ...nextConfig,
   {
+    plugins: { '@typescript-eslint': tsPlugin },
     rules: {
       '@typescript-eslint/ban-ts-comment': 'warn',
       '@typescript-eslint/no-empty-object-type': 'warn',
@@ -31,7 +29,7 @@ const eslintConfig = [
     },
   },
   {
-    ignores: ['.next/'],
+    ignores: ['.next/', 'node_modules/'],
   },
 ]
 

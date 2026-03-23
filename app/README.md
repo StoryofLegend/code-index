@@ -41,6 +41,35 @@ src/
 └── payload.config.ts    # Main Payload config
 ```
 
+## Linting & formatting
+
+| Tool     | Config               | Scope                        |
+| -------- | -------------------- | ---------------------------- |
+| ESLint 9 | `eslint.config.mjs`  | TypeScript / JavaScript      |
+| Prettier | `.prettierrc.json`   | All files                    |
+
+**Prettier options:** `singleQuote`, no semicolons, `trailingComma: all`, 100 char print width.
+
+**ESLint rules on top of `eslint-config-next`:**
+
+| Rule | Severity | Notes |
+| ---- | -------- | ----- |
+| `@typescript-eslint/no-explicit-any` | warn | Avoid `any`; use `unknown` or proper types |
+| `@typescript-eslint/no-unused-vars` | warn | Prefix with `_` to intentionally ignore |
+| `@typescript-eslint/no-empty-object-type` | warn | Use `Record<string, never>` instead |
+| `@typescript-eslint/ban-ts-comment` | warn | Avoid `@ts-ignore`; use `@ts-expect-error` with a comment |
+
+**Editor integration** (`.vscode/settings.json`): format on save via Prettier and ESLint auto-fix on save are enabled for all TS/JS/JSON files. Requires the [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) and [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode) extensions.
+
+### Commands
+
+| Command              | Description                          |
+| -------------------- | ------------------------------------ |
+| `pnpm lint`          | Check for ESLint errors              |
+| `pnpm lint:fix`      | Auto-fix ESLint errors               |
+| `pnpm format`        | Format all files with Prettier       |
+| `pnpm format:check`  | Check formatting without writing     |
+
 ## Useful commands
 
 | Command              | Description                          |
@@ -48,7 +77,6 @@ src/
 | `pnpm dev`           | Start dev server                     |
 | `pnpm build`         | Production build                     |
 | `pnpm generate:types`| Regenerate `payload-types.ts`        |
-| `pnpm lint`          | Run ESLint                           |
 
 ## Switching to Postgres
 
