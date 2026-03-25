@@ -23,7 +23,27 @@ Groq offre inferenza accelerata su hardware proprietario con un piano free (30/6
 
 **Cons:** rate limit giornaliero di token più restrittivo rispetto a Gemini; i dati vengono inviati a Groq; meno affidabile per task complessi di comprensione del codice rispetto a modelli più grandi.
 
+### Benchmark di valutazione per modelli AI
 
+#### HumanEval
+
+Sviluppato da OpenAI nel 2021, HumanEval è uno dei benchmark più usati per valutare la **capacità di generare codice**. Contiene 164 problemi di programmazione in Python, ciascuno con una descrizione in linguaggio naturale (docstring) e un insieme di test case. Il modello deve scrivere il corpo della funzione a partire dalla firma e dalla docstring. La metrica principale è **pass@k**: la probabilità che almeno una delle *k* soluzioni generate superi tutti i test. Nel nostro caso sono valutate a **pass@1**.
+
+#### MBPP (Mostly Basic Python Problems)
+
+Creato da Google, MBPP raccoglie circa **500 problemi di programmazione Python** di difficoltà elementare o media, pensati per rispecchiare esercizi tipici di programmatori alle prime armi. Ogni problema include una descrizione testuale, una soluzione di riferimento e tre test case. È spesso usato in coppia con HumanEval per avere una valutazione più ampia delle capacità di coding, coprendo uno stile di problem-solving più variegato.
+
+#### EvalPlus
+
+EvalPlus è un framework che **estende e potenzia** benchmark esistenti come HumanEval e MBPP. Il problema principale dei benchmark originali è che i loro test case sono pochi e spesso poco rigorosi, rendendo possibile "passare" anche con soluzioni difettose. EvalPlus aggiunge automaticamente un numero molto maggiore di test case generati (anche con l'ausilio di LLM e fuzzing), rendendo la valutazione molto più robusta. Le versioni potenziate si chiamano **HumanEval+** e **MBPP+**.
+
+#### MMLU (Massive Multitask Language Understanding)
+
+MMLU valuta la **conoscenza e il ragionamento** dei modelli su 57 discipline accademiche e professionali, tra cui matematica, storia, diritto, medicina, fisica, etica e molte altre. Ogni domanda è a scelta multipla (4 opzioni). Il benchmark copre livelli che vanno dalla scuola superiore fino alla competenza professionale avanzata, ed è diventato uno standard de facto per misurare la **cultura generale e il ragionamento multi-dominio** di un LLM. La metrica è semplicemente l'accuratezza percentuale.
+
+---
+
+### Modelli
 
 | Model-Evaluation         | Params | HumanEval | MBPP  | EvalPlus | MMLU |
 |--------------------------|--------|-----------|-------|----------|------|
@@ -175,7 +195,7 @@ Qdrant è un vector database Rust-native con un client Python maturo. Può esser
 ### LLM
 
 Dopo un'attenta analisi, la selezione ricade sui modelli Qwen2.5-Coder Instruct 3B/7B (eccellenti in coding tasks ma anche comprensione generale MMLU), DeepCoder 6.7B (training su repository e gestione dipendenze). 
-Avendo valutato come poco affidabile Groq API per l'infrastruttura che si intende creare, il modello Kimi K2-0905-Instruct (migliore tra quelli a disposizione da Groq) verrà considerato in futuro come modello fallback. 
+Avendo valutato come poco affidabile Groq API per l'infrastruttura che si intende creare, il modello Kimi K2-0905 Instruct (migliore tra quelli a disposizione da Groq) verrà considerato in futuro come modello fallback. 
 
 | Criterio | Qwen2.5-Coder 3B | Qwen2.5-Coder 7B | DeepCoder 6.7B |
 |---|---|---|---|
@@ -226,7 +246,11 @@ Per rendere la futura migrazione a Qdrant non invasiva, tutta la logica di embed
 
 ## Riferimenti
 
-- 
+- [](https://llm-stats.com/)
+- https://arxiv.org/pdf/2402.19173
+- https://arxiv.org/pdf/2409.12186
+- https://arxiv.org/pdf/2401.14196
+- [HuggingFace - modelli](https://huggingface.co/)
 - [Ollama — documentazione ufficiale](https://ollama.com)
 - [Groq API - documentazione ufficiale](https://groq.com)
 - [ChromaDB — documentazione ufficiale](https://docs.trychroma.com)
