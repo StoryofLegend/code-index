@@ -23,16 +23,118 @@ Groq offre inferenza accelerata su hardware proprietario con un piano free (30/6
 
 **Cons:** rate limit giornaliero di token più restrittivo rispetto a Gemini; i dati vengono inviati a Groq; meno affidabile per task complessi di comprensione del codice rispetto a modelli più grandi.
 
-### 2.1 Llama 3.1 (8B / 70B)
 
-Il modello Llama 3.1 8B è adatto per ambienti con GPU consumer (8–16 GB VRAM) e produce risposte coerenti su task di comprensione del codice. La variante 70B, eseguibile su hardware più potente on in Groq via API, offre qualità comparabile a modelli commerciali.
+
+| Model-Evaluation         | Params | HumanEval | MBPP  | EvalPlus | MMLU |
+|--------------------------|--------|-----------|-------|----------|------|
+|**Modelli locali**|
+| GPT-4o                   | —      | 92.1      | 86.8  | 84.4     | 85.7 |
+| Qwen2.5-Coder Instruct (3B)| 3B   | 84.1      | 73.6  | 75.2     | 61.2 |
+| Qwen2.5-Coder Instruct (7B)| 7B   | 88.4      | 83.5  | 81.9     | 67.6 |
+| CodeLlama Instruct (7B)  | 7B     | 33.5      | 52.1  | —        | 38.5 |
+| DeepSeek-Coder (1.3B)    | 1.3B   | 28.7      | 55.4  | —        | 25.8 |
+| DeepSeek-Coder (6.7B)    | 6.7B   | 47.6      | 70.2  | —        | 38.0 |
+| CodeGemma (7B)           | 7B     | 44.5      | 55.2  | —        | —    |
+| StarCoder2 (3B)          | 3B     | 31.7      | 57.4  | —        | 36.6 |
+| StarCoder2 (7B)          | 7B     | 35.4      | 54.4  | —        | 38.8 |
+|LLaMA 3.1 Instruct (8B)   | 8B     | 72.6      | —     | 72.8     | 69.4 |
+||
+|**Modelli GroqAPI**|
+| Kimi K2-Instruct         | ~1T    | 93.3      | —    | 80.3     | 89.5 |
+| LLaMA 3.3 (70B)          | 70B    | 88.4      | —    | 87.6     | 86.0 |
+| GPT-OSS (120B)           | 120B   | 87.0      | —    | —        | 90.0 |
+
+> **Note:**  
+> - I modelli nella sezione *Large / API-based* verrebbero utilizzati tramite **Groq API**.  
+> - GPT-4o è indicato solo per fini di benchmark.
+
+### 2.1 Qwen2.5-Coder Instruct (3B / 7B)
+
+Qwen2.5-Coder è la famiglia di modelli code-specialized di Alibaba, ottimizzata per task di generazione e comprensione del codice. Disponibile in varianti da 3B a 72B parametri, è progettata per essere deployabile anche su hardware consumer.
+
+**Punti di forza**: performance di coding eccellenti per la dimensione (HumanEval 84.1 a 3B, 88.4 a 7B); open-weight, liberamente scaricabile e self-hostabile; ottima scelta per pipeline RAG su codice; buon bilanciamento qualità/costo computazionale; supportato da vLLM e Ollama.
+
+**Punti di debolezza**: specializzazione sul codice penalizza i task generalisti (MMLU 61.2 a 3B, 67.6 a 7B); la variante 3B mostra limiti su ragionamento complesso multi-step.
 
 ---
 
-### 2.2 Qwen2.5-Coder
+### 2.2 CodeLlama Instruct (7B)
+
+CodeLlama Instruct è la versione fine-tuned per istruzioni di CodeLlama, il modello code-specialized di Meta basato su Llama 2. È uno dei primi modelli open-source dedicati alla generazione di codice ad aver raggiunto una qualità competitiva.
+
+**Punti di forza**: open-weight con licenza permissiva; buon punto di partenza per fine-tuning custom su codebase proprietarie; ampio supporto da parte dell'ecosistema (Ollama, llama.cpp, vLLM); footprint computazionale contenuto a 7B.
+
+**Punti di debolezza**: performance significativamente inferiori rispetto alle alternative più recenti (HumanEval 33.5, MBPP 52.1, MMLU 38.5); superato da Qwen2.5-Coder e DeepSeek-Coder sulla maggior parte dei benchmark; basato su Llama 2, architettura ormai datata rispetto a Llama 3.x.
+
 ---
 
-### 2.3 Deepseek Coder
+### 2.3 DeepSeek-Coder (1.3B / 6.7B)
+
+DeepSeek-Coder è la famiglia code-specialized di DeepSeek, addestrata su un corpus misto di codice e testo naturale. Disponibile in varianti compatte (1.3B, 6.7B) fino a 33B, è progettata per massimizzare le performance di coding a parità di parametri.
+
+**Punti di forza**: performance sorprendenti per la dimensione, soprattutto a 6.7B (HumanEval 47.6, MBPP 70.2); open-weight; ottimizzato per completamento e spiegazione di codice; ottima scelta per deployment edge o su hardware vincolato.
+
+**Punti di debolezza**: la variante 1.3B mostra performance deboli su tutti i benchmark (HumanEval 28.7, MMLU 25.8), adatta solo a task molto semplici; capability generaliste limitate; superato dalle versioni più recenti DeepSeek-V2/V3 per task complessi.
+
+---
+
+### 2.4 CodeGemma (7B)
+
+CodeGemma è il modello code-specialized di Google DeepMind, basato sull'architettura Gemma e ottimizzato per completamento e generazione di codice. È progettato per essere leggero ed efficiente, deployabile su hardware consumer.
+
+**Punti di forza**: open-weight con licenza Google permissiva; footprint contenuto (7B), compatibile con deployment su singola GPU consumer; buone performance di coding per la dimensione (HumanEval 60.4, MBPP 55.2); supportato nativamente da Hugging Face e Ollama.
+
+**Punti di debolezza**: performance di coding inferiori rispetto a Qwen2.5-Coder 7B e DeepSeek-Coder 6.7B nella stessa fascia dimensionale; dato MMLU assente nel confronto, limitando la valutazione delle capability generaliste; meno aggiornato rispetto alle alternative più recenti della concorrenza.
+
+---
+
+### 2.5 StarCoder2 (3B / 7B)
+
+StarCoder2 è la seconda generazione di modelli code-specialized sviluppata da BigCode (Hugging Face + ServiceNow), addestrata su The Stack v2, un corpus multilingua di codice sorgente di alta qualità proveniente da oltre 600 linguaggi di programmazione.
+
+**Punti di forza**: open-weight con licenza BigCode permissiva; corpus di training di altissima qualità e trasparenza (The Stack v2, con opt-out per i repository); supporto nativo a oltre 600 linguaggi di programmazione; buona scelta per task di code completion su linguaggi di nicchia.
+
+**Punti di debolezza**: performance generali inferiori rispetto alle alternative più recenti nella stessa fascia dimensionale (HumanEval 31.7 a 3B, 35.4 a 7B; MMLU 36.6–38.8); capacità generaliste molto limitate; superato nettamente da Qwen2.5-Coder e DeepSeek-Coder su quasi tutti i benchmark di coding standard.
+
+---
+
+### 2.6 Llama 3.1 Instruct (8B)
+
+Llama 3.1 Instruct è la versione instruction-tuned da 8B parametri della famiglia Llama 3.1 di Meta. È progettata per essere il punto di ingresso ottimale nell'ecosistema Llama: deployabile su un singolo GPU consumer, con performance generaliste solide per la sua dimensione.
+
+**Punti di forza**: open-weight con licenza Meta permissiva per uso commerciale; deployabile su hardware consumer (singola GPU da 16GB VRAM); ottimo supporto ecosistema (Ollama, llama.cpp, vLLM, Hugging Face); buon generalismo (MMLU 69.4) per 8B parametri; ideale per prototipazione locale rapida.
+
+**Punti di debolezza**: performance di coding nella media (HumanEval 72.6, EvalPlus 72.8), inferiori a modelli code-specialized della stessa fascia; la dimensione da 8B limita il ragionamento su task molto complessi; superato dalla variante 70B su quasi tutti i benchmark in modo netto.
+
+---
+
+### 2.7 Llama 3.3 Versatile (70B)
+
+Llama 3.3 Versatile è la variante da 70B della famiglia Llama 3.3 di Meta, ottimizzata per un ampio spettro di task generalisti e di coding. Nel contesto di questa analisi viene utilizzato tramite API Groq, che ne azzera i costi infrastrutturali e ne esalta le performance con latenza molto bassa, rendendolo di fatto il modello open-weight più conveniente in questa fascia di qualità.
+
+**Punti di forza**: performance eccellenti e bilanciate su tutti i benchmark (HumanEval 88.4, EvalPlus 87.6, MMLU 86.0); su Groq raggiunge velocità di inferenza molto superiori al self-hosting, con latenza paragonabile a modelli molto più piccoli; costo API Groq competitivo per la qualità offerta; ampio supporto da LangChain, LlamaIndex e altri framework RAG.
+
+**Punti di debolezza**: dipendenza dall'infrastruttura Groq per il deployment (no self-hosting in questo scenario); soggetto ai rate limit Groq, potenzialmente limitante su pipeline ad alto throughput parallelo; a parità di costo API, Kimi K2 offre performance superiori su coding puro.
+
+---
+
+### 2.8 GPT-OSS (120B)
+
+GPT-OSS è un modello open-weight da 120B parametri rilasciato da OpenAI. Nel contesto di questa analisi viene utilizzato tramite API Groq, eliminando la complessità del self-hosting di un modello di questa dimensione e garantendo latenza contenuta. Raggiunge il punteggio MMLU più alto tra tutti i modelli nel confronto (90.0).
+
+**Punti di forza**: conoscenza generalista eccellente (MMLU 90.0, il più alto del confronto); primo modello open-weight di OpenAI di fascia alta; su Groq il costo e la latenza del modello da 120B diventano accessibili senza infrastruttura dedicata; architettura e training pipeline di qualità OpenAI su un modello liberamente utilizzabile.
+
+**Punti di debolezza**: dati di coding (HumanEval, MBPP, EvalPlus) assenti nel confronto, limitando la valutazione per pipeline RAG su codice; disponibilità sul catalogo Groq da verificare (modello recente); a parità di accesso API, Kimi K2 e Llama 3.3 hanno benchmark di coding documentati più completi.
+
+---
+
+### 2.9 Kimi K2-Instruct-0905 (1T parametri totali, 32B attivi)
+
+Kimi K2-Instruct-0905 è il modello di punta di Moonshot AI, basato su un'architettura Mixture-of-Experts (MoE) con 1 trilione di parametri totali e 32B attivi per token. Nel contesto di questa analisi viene utilizzato tramite API Groq, eliminando completamente l'onere infrastrutturale del self-hosting e beneficiando della latenza ultra-bassa garantita dall'hardware LPU di Groq.
+
+**Punti di forza**: performance top su coding (HumanEval 93.3, EvalPlus 80.33) e knowledge generalista (MMLU 89.5); architettura MoE efficiente — attiva solo 32B parametri per inferenza; context window da 256k token, ideale per codebase di grandi dimensioni; eccellente su benchmark agentici (SWE-Bench 69.2%); su Groq beneficia di throughput elevato e latenza contenuta senza gestione infrastrutturale.
+
+**Punti di debolezza**: dipendenza da disponibilità del modello sul catalogo Groq (soggetta a variazioni); modello relativamente nuovo, ecosistema di integrazioni ancora in maturazione; dati MBPP assenti nella documentazione ufficiale.
 
 ---
 
@@ -72,9 +174,12 @@ Qdrant è un vector database Rust-native con un client Python maturo. Può esser
 
 ### LLM
 
-| Criterio | Modello1 | Modello2 | Modello3 |
-|---|---|---|---|
+Dopo un'attenta analisi, la selezione ricade sui modelli Qwen2.5-Coder Instruct 3B/7B (eccellenti in coding tasks ma anche comprensione generale MMLU), DeepCoder 6.7B (training su repository e gestione dipendenze). 
+Avendo valutato come poco affidabile Groq API per l'infrastruttura che si intende creare, il modello Kimi K2-0905-Instruct (migliore tra quelli a disposizione da Groq) verrà considerato in futuro come modello fallback. 
 
+| Criterio | Qwen2.5-Coder 3B | Qwen2.5-Coder 7B | DeepCoder 6.7B |
+|---|---|---|---|
+|Tempo di esecuzione|
 
 ### Vector Database
 
@@ -90,7 +195,7 @@ Qdrant è un vector database Rust-native con un client Python maturo. Può esser
 
 ## 5. Conclusione e Decisione Finale
 
-### LLM: Modello — con fallback locale Ollama
+### LLM: Modello 
 
 Adottiamo **Modello** come LLM primario per la fase MVP.
 
@@ -110,23 +215,18 @@ Per rendere la futura migrazione a Qdrant non invasiva, tutta la logica di embed
 
 | Componente | Scelta | Motivazione |
 |---|---|---|
-| Embedding model |  |  |
+| Embedding model | vedi spike chunking | vedi spike chunking |
 | LLM |  |  |
-| LLM fallback |  |  |
+| LLM fallback | Kimi K2-0905-Instruct | Può reggere poche richieste, ottime performance i coding. |
 | Vector DB | ChromaDB (embedded) | Semplicità, no infra, persistenza auto |
 | Orchestrazione | LlamaIndex | Astrazione provider, RAG chain pronta |
 
 ---
 
-## 7. Action Items
-
-| Priorità | Azione | Owner |
-|---|---|---|
-
----
 
 ## Riferimenti
 
+- 
 - [Ollama — documentazione ufficiale](https://ollama.com)
 - [Groq API - documentazione ufficiale](https://groq.com)
 - [ChromaDB — documentazione ufficiale](https://docs.trychroma.com)
