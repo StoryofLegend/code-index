@@ -1,4 +1,15 @@
-# Spike Architetturale — Selezione del LLM e Vector Database 
+# Spike Architetturale - Selezione del LLM e Vector Database 
+
+## Indice
+
+- [1. Obiettivo](#1-obiettivo)
+- [2. LLM Analizzati](#2-llm-analizzati)
+- [3. Vector Database Analizzati](#3-vector-database-analizzati)
+- [4. Framework Orchestrazione](#4-framework-orchestrazione)
+- [5. Confronto rispetto ai Vincoli di CodeIndex](#5-confronto-rispetto-ai-vincoli-di-codeindex)
+- [6. Conclusione e Decisione Finale](#6-conclusione-e-decisione-finale)
+- [7. Stack RAG Definitivo per MVP](#7-stack-rag-definitivo-per-mvp)
+- [Riferimenti](#riferimenti)
 
 ## 1. Obiettivo
 
@@ -23,7 +34,7 @@ Groq offre inferenza accelerata su hardware proprietario con un piano free (30/6
 
 **Cons:** rate limit giornaliero di token più restrittivo rispetto a Gemini; i dati vengono inviati a Groq; meno affidabile per task complessi di comprensione del codice rispetto a modelli più grandi.
 
-### Benchmark di valutazione per modelli AI
+### Benchmark di valutazione per modelli
 
 #### HumanEval
 
@@ -190,7 +201,29 @@ Qdrant è un vector database Rust-native con un client Python maturo. Può esser
 
 ---
 
-## 4. Confronto rispetto ai Vincoli di CodeIndex
+## 4. Framework Orchestrazione
+
+### 4.1 LlamaIndex
+
+LlamaIndex è un framework progettato specificamente per costruire pipeline di retrieval-augmented generation (RAG). Si concentra sulla gestione, indicizzazione e interrogazione di dati esterni (documenti, database, API) per alimentarli in modo efficiente nei modelli linguistici.
+
+**Punti di forza:** progettato nativamente per RAG; astrazioni ad alto livello (Index, Retriever, Query Engine) che semplificano molto lo sviluppo; ottima gestione della fase di ingestion (chunking, parsing, metadata); integrazione diretta con molti vector store; ideale per prototipi rapidi e applicazioni document-centriche.
+
+**Punti di debolezza:** meno flessibile per orchestrazioni complesse (workflow articolati o multi-step reasoning); alcune astrazioni possono risultare “opinionated” e limitanti in casi avanzati; ecosistema leggermente meno maturo rispetto a LangChain per use case non-RAG.
+
+---
+
+### 4.2 LangChain
+
+LangChain è un framework general-purpose per costruire applicazioni basate su LLM, con un focus sull’orchestrazione di catene di operazioni (chains), agenti e integrazioni con servizi esterni.
+
+**Punti di forza:** estrema flessibilità; supporto per agenti, tool calling e workflow complessi; vasto ecosistema di integrazioni (database, API, vector store, modelli); adatto a costruire sistemi avanzati oltre il semplice RAG (es. automazioni, agenti multi-tool).
+
+**Punti di debolezza:** maggiore complessità concettuale; API in continua evoluzione (breaking changes frequenti); curva di apprendimento più ripida; per semplici pipeline RAG può risultare più verboso e meno diretto rispetto a LlamaIndex.
+
+---
+
+## 5. Confronto rispetto ai Vincoli di CodeIndex
 
 ### LLM
 
@@ -211,9 +244,18 @@ Avendo valutato come poco affidabile Groq API per l'infrastruttura che si intend
 | Persistenza out-of-the-box | Sì | No | Sì (con config) |
 | Dipendenze infrastrutturali | Nessuna | Nessuna | Docker (opzionale) |
 
+### Framework Orchestrazione
+
+| Aspetto                | LlamaIndex                                      | LangChain                                              |
+|----------------------|--------------------------------------------------|--------------------------------------------------------|
+| **Approccio**         | Focalizzato su retrieval e gestione dati         | Orchestrazione e logica applicativa                    |
+| **Facilità d’uso (RAG)** | Più immediato                                 | Più boilerplate                                        |
+| **Flessibilità**      | Media                                            | Molto alta                                             |
+| **Use case ideale**   | Document QA, knowledge base, prototipi RAG       | Agenti, workflow complessi, integrazioni multi-servizio|
+
 ---
 
-## 5. Conclusione e Decisione Finale
+## 6. Conclusione e Decisione Finale
 
 ### LLM: Modello 
 
@@ -223,33 +265,34 @@ Adottiamo **Modello** come LLM primario per la fase MVP.
 
 Adottiamo **ChromaDB** come vector store per la fase MVP.
 
-L'assenza di dipendenze infrastrutturali aggiuntive, la persistenza automatica su disco, e l'integrazione nativa con LlamaIndex sono i fattori determinanti. ChromaDB è sufficiente per i volumi attesi in MVP (repository di medie dimensioni, fino a ~50.000 chunk).
+L'assenza di dipendenze infrastrutturali aggiuntive, la persistenza automatica su disco, e l'integrazione nativa con LlamaIndex sono i fattori determinanti. ChromaDB è sufficiente per i volumi attesi in MVP.
 
-Per rendere la futura migrazione a Qdrant non invasiva, tutta la logica di embedding e retrieval sarà isolata in un modulo `/retrieval/vector_store.py` che esponga un'interfaccia astratta `VectorStore`.
+### Orchestratore: LlamaIndex
 
-**Trigger per rivalutare la migrazione a Qdrant:** degrado delle performance di query oltre 500ms su collezioni > 100.000 chunk, oppure necessità di filtraggio avanzato per linguaggio/repository/autore.
+Adottiamo **LlamaIndex** come orchestratore per la RAG per la fase MVP.
+
+Data la sua gestione nativa della fase di Ingestion, la sua natura data-centric fondamentale per RAG e la sua integrazione diretta con vector store, LlamaIndex offre astrazioni ad alto livello pensate esattamente per questo scenario, semplificando in modo significativo la costruzione della pipeline.
 
 ---
 
-## 6. Stack RAG Definitivo per MVP
+## 7. Stack RAG Definitivo per MVP
 
 | Componente | Scelta | Motivazione |
 |---|---|---|
 | Embedding model | vedi spike chunking | vedi spike chunking |
 | LLM |  |  |
 | LLM fallback | Kimi K2-0905-Instruct | Può reggere poche richieste, ottime performance i coding. |
-| Vector DB | ChromaDB (embedded) | Semplicità, no infra, persistenza auto |
-| Orchestrazione | LlamaIndex | Astrazione provider, RAG chain pronta |
+| Vector DB | ChromaDB (embedded) | Semplicità, no infra, persistenza. |
+| Orchestrazione | LlamaIndex | Document-centric, ingestion nativa, integrazione con vector store. |
 
 ---
 
 
 ## Riferimenti
-
-- [](https://llm-stats.com/)
-- https://arxiv.org/pdf/2402.19173
-- https://arxiv.org/pdf/2409.12186
-- https://arxiv.org/pdf/2401.14196
+- [LLM Stats - piattaforma di benchmark di modelli](https://llm-stats.com/)
+- [StarCoder 2 - paper ufficiale](https://arxiv.org/pdf/2402.19173)
+- [Qwen2.5-Coder - paper ufficiale](https://arxiv.org/pdf/2409.12186)
+- [DeepSeek-Coder - paper ufficiale](https://arxiv.org/pdf/2401.14196)
 - [HuggingFace - modelli](https://huggingface.co/)
 - [Ollama — documentazione ufficiale](https://ollama.com)
 - [Groq API - documentazione ufficiale](https://groq.com)
