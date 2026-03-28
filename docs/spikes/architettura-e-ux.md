@@ -67,38 +67,42 @@ flowchart TD
     RAGService -->|clone| GitHub
     RAGService -->|"write embeddings"| ChromaDB
     NextApp -->|"POST /api/repos/id/chat"| RAGService
-    RAGService -->|"chunk results"| NextApp
-    NextApp -->|"streamText"| OpenAI
+    RAGService -->|"streamText"| LLM
+    RAGService -->|"streaming response"| NextApp
 ```
+
+
 
 ### 3.1 Next.js + Payload CMS
 
 **Responsabilità:**
+
 - Servire l'interfaccia utente (App Router, React Server Components)
 - Autenticazione e gestione utenti tramite Payload
 - Persistenza dello stato dell'indicizzazione e delle sessioni chat su SQLite
 - Orchestrazione: avvia il job sul RAG service, riceve gli aggiornamenti via webhook e aggiorna il DB
-- Streaming della risposta chat verso il browser tramite SSE (Vercel AI SDK)
-- Chiama direttamente l'LLM per la generazione, usando i chunk recuperati dal RAG service come contesto
+- Streaming della risposta chat verso il browser tramite SSE (Vercel AI SDK), proxando la risposta ricevuta dal RAG service
 
-**Non fa:** non tocca mai il codice sorgente clonato, non genera embedding, non interagisce con ChromaDB.
+**Non fa:** non tocca mai il codice sorgente clonato, non genera embedding, non interagisce con ChromaDB, non chiama l'LLM per la risposta della chat.
 
 ### 3.2 RAG Service (FastAPI)
 
 **Responsabilità:**
+
 - Clonazione della repository (`gitpython`, shallow clone `--depth=1`)
 - Lettura dei file chiave per il resoconto (README, manifest delle dipendenze, entry point, directory tree)
 - Generazione del resoconto tramite chiamata LLM diretta su un insieme ristretto di file (non richiede embeddings)
 - Chunking AST-based dell'intera codebase (split per funzione/classe tramite `tree-sitter`)
 - Generazione degli embedding e scrittura su ChromaDB con i metadata necessari
 - Notifica degli step completati a Next.js via webhook REST
-- Retrieval: riceve una query, restituisce i chunk più rilevanti filtrati per `repo_id`
+- Chat: riceve una query, recupera i chunk più rilevanti filtrati per `repo_id`, genera la risposta tramite LLM e la restituisce in streaming a Next.js
 
-**Non fa:** non chiama l'LLM per la risposta della chat, non gestisce sessioni utente, non scrive su Payload.
+**Non fa:** non gestisce sessioni utente, non scrive su Payload.
 
 ### 3.3 SQLite (Payload)
 
 Unica fonte di verità per lo stato applicativo persistente:
+
 - Stato dell'indicizzazione per ogni repo (`pending → cloning → summarizing → embedding → ready | error`)
 - Contenuto del resoconto (JSON)
 - Storico delle sessioni chat e dei messaggi
@@ -112,16 +116,18 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 
 ## 4. Protocolli di Comunicazione
 
-| Comunicazione | Protocollo | Note |
-|---|---|---|
-| Browser → Next.js (avvia indicizzazione) | REST POST | |
-| Next.js → Browser (progresso indicizzazione) | SSE | Il browser riconnettendosi riprende dallo stato corrente nel DB |
-| Next.js → RAG (avvia job) | REST POST fire-and-forget | Il RAG processa in modo asincrono |
-| RAG → Next.js (aggiornamenti stato) | Webhook REST | Funziona indipendentemente dallo stato del browser |
-| Browser → Next.js (messaggio chat) | REST POST | Gestito da Vercel AI SDK (`useChat`) |
-| Next.js → Browser (risposta chat) | SSE streaming | Vercel AI SDK (`streamText`) — token per token |
-| Next.js → RAG (retrieval) | REST POST | Ritorna i chunk rilevanti, non chiama l'LLM |
-| Next.js → LLM | HTTPS (OpenAI API) | Via Vercel AI SDK, dopo aver ricevuto i chunk |
+
+| Comunicazione                                | Protocollo                | Note                                                            |
+| -------------------------------------------- | ------------------------- | --------------------------------------------------------------- |
+| Browser → Next.js (avvia indicizzazione)     | REST POST                 |                                                                 |
+| Next.js → Browser (progresso indicizzazione) | SSE                       | Il browser riconnettendosi riprende dallo stato corrente nel DB |
+| Next.js → RAG (avvia job)                    | REST POST fire-and-forget | Il RAG processa in modo asincrono                               |
+| RAG → Next.js (aggiornamenti stato)          | Webhook REST              | Funziona indipendentemente dallo stato del browser              |
+| Browser → Next.js (messaggio chat)           | REST POST                 | Gestito da Vercel AI SDK (`useChat`)                            |
+| Next.js → Browser (risposta chat)            | SSE streaming             | Vercel AI SDK (`streamText`) — token per token                  |
+| Next.js → RAG (chat)                         | REST POST                 | Il RAG recupera i chunk, chiama l'LLM e restituisce la risposta |
+| RAG → Next.js (risposta chat)                | SSE streaming             | Next.js fa da proxy verso il browser                            |
+
 
 **Nota sul browser chiuso durante l'indicizzazione:** il processo RAG è completamente indipendente dal browser. I webhook aggiornano Payload anche se nessun client è connesso. Alla riapertura del sito, l'utente trova lo stato corrente nel DB e la connessione SSE si reinizializza da lì.
 
@@ -131,32 +137,41 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 
 ### 5.1 `Repositories`
 
-| Campo | Tipo | Note |
-|---|---|---|
-| `githubUrl` | text | URL completo, usato per deduplication |
-| `owner` | text | Estratto dall'URL (`github.com/{owner}/{name}`) |
-| `name` | text | Estratto dall'URL |
-| `status` | enum | `pending \| cloning \| summarizing \| embedding \| ready \| error` |
-| `progress` | number | 0–100, per la progress bar nella fase di embedding |
-| `summary` | JSON | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point |
-| `errorMessage` | text | Opzionale, popolato in caso di errore |
-| `createdBy` | rel → Users | |
+
+| Campo          | Tipo        | Note                                                                          |
+| -------------- | ----------- | ----------------------------------------------------------------------------- |
+| `githubUrl`    | text        | URL completo, usato per deduplication                                         |
+| `owner`        | text        | Estratto dall'URL (`github.com/{owner}/{name}`)                               |
+| `name`         | text        | Estratto dall'URL                                                             |
+| `commitId`     | text        | SHA del commit HEAD al momento del clone                                      |
+| `status`       | enum        | `pending                                                                      |
+| `progress`     | number      | 0–100, per la progress bar nella fase di embedding                            |
+| `summary`      | JSON        | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point |
+| `errorMessage` | text        | Opzionale, popolato in caso di errore                                         |
+| `createdBy`    | rel → Users |                                                                               |
+
+
+nota: il commit id viene aggiornato dal RAG service quando aggiorna lo status a summarizing
 
 ### 5.2 `ChatSessions`
 
-| Campo | Tipo | Note |
-|---|---|---|
-| `repo` | rel → Repositories | |
-| `user` | rel → Users | |
-| `messages` | array | Vedi sotto |
+
+| Campo      | Tipo               | Note       |
+| ---------- | ------------------ | ---------- |
+| `repo`     | rel → Repositories |            |
+| `user`     | rel → Users        |            |
+| `messages` | array              | Vedi sotto |
+
 
 Ogni elemento di `messages`:
 
-| Campo | Tipo | Note |
-|---|---|---|
-| `role` | enum | `user \| assistant` |
-| `content` | text | |
+
+| Campo     | Tipo  | Note                                                                 |
+| --------- | ----- | -------------------------------------------------------------------- |
+| `role`    | enum  | `user                                                                |
+| `content` | text  |                                                                      |
 | `sources` | array | `{ filePath, startLine, endLine }` — solo per i messaggi `assistant` |
+
 
 ---
 
@@ -194,31 +209,15 @@ collection.query(
 
 ## 7. Tecnologie Proposte
 
-| Tecnologia | Ruolo | Motivazione |
-|---|---|---|
+
+| Tecnologia                                 | Ruolo                                 | Motivazione                                                                                                                             |
+| ------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **Vercel AI SDK** (`ai`, `@ai-sdk/openai`) | Comunicazione chat frontend ↔ backend | `useChat` gestisce stato messaggi e SSE lato client; `streamText` gestisce lo streaming verso il browser lato server — zero boilerplate |
-| **ChromaDB** | Vector store | Locale, nessuna infrastruttura aggiuntiva per MVP, API Python semplice |
-| **LangChain** | Chunking e pipeline RAG | Splitter AST-based per codice (`LanguageParser`), integrazione nativa con ChromaDB e OpenAI |
-| **GitPython** | Clonazione repository | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP |
-| **OpenAI** | Embedding e LLM | `text-embedding-3-small` per gli embedding (economico, performante); `gpt-4o` per resoconto e chat |
-| **FastAPI + uvicorn** | RAG Service | Async nativo, perfetto per job di indicizzazione potenzialmente lunghi |
-
----
-
-## 8. Action Items
-
-| Priorità | Azione | Owner |
-|---|---|---|
-| Alta | Definire le Payload Collections `Repositories` e `ChatSessions` | Andrea Spagnolo / Riccardo Pellegrino |
-| Alta | Implementare il RAG Service (FastAPI): endpoint `/index` e `/chat` | Andrea Spagnolo |
-| Alta | Implementare pipeline di indicizzazione: clone → resoconto → chunking → embedding | Andrea Spagnolo |
-| Alta | Implementare il sistema di webhook RAG → Next.js con aggiornamento stato Payload | Davide Falanga |
-| Alta | Implementare SSE da Next.js al browser per il progresso in tempo reale | Davide Falanga |
-| Media | Implementare la chat con Vercel AI SDK (`useChat` + `streamText`) | Riccardo Pellegrino |
-| Media | Sviluppare la UI della pagina `/repos/[id]`: layout due colonne, progress stepper, reveal progressivo | Riccardo Pellegrino |
-| Media | Aggiungere deduplication sull'URL GitHub prima della creazione del documento Payload | Team |
-| Bassa | Aggiungere domande suggerite nella chat al momento dello sblocco | Team |
-| Bassa | Implementare la pagina `/repos` con lista e stati delle repository indicizzate | Team |
+| **ChromaDB**                               | Vector store                          | Locale, nessuna infrastruttura aggiuntiva per MVP, API Python semplice                                                                  |
+| **LlamaIndex**                             | Chunking e pipeline RAG               | Splitter AST-based per codice (`LlamaParse`)                                             |
+| **GitPython**                              | Clonazione repository                 | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP                                    |
+| **LLM To be defined**                      | Embedding e LLM                       | `per gli embedding` per resoconto e chat                                                                                                |
+| **FastAPI + uvicorn**                      | RAG Service                           | Async nativo, perfetto per job di indicizzazione potenzialmente lunghi                                                                  |
 
 ---
 
@@ -226,6 +225,6 @@ collection.query(
 
 - [Vercel AI SDK — Documentazione ufficiale](https://sdk.vercel.ai/docs)
 - [ChromaDB — Documentazione ufficiale](https://docs.trychroma.com/)
-- [LangChain — Code Splitter](https://python.langchain.com/docs/how_to/code_splitter/)
+- [LLamaindex — Code Splitter](https://developers.llamaindex.ai/python/cloud/)
 - [FastAPI — Documentazione ufficiale](https://fastapi.tiangolo.com/)
 - [Spike precedente: Analisi librerie Git](./analisi-librerie-git.md)
