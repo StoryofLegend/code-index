@@ -1,4 +1,4 @@
-export default {
+const cucumberConfig = {
   paths: ['tests/bdd/features/**/*.feature'],
   import: [
     'tests/bdd/support/world.ts',
@@ -8,3 +8,5 @@ export default {
   format: ['@cucumber/pretty-formatter'],
   publishQuiet: true,
 }
+
+export default cucumberConfig
