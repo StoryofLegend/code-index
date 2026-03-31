@@ -10,18 +10,24 @@ stages:
 default:
   image: node:22-bookworm-slim
   interruptible: true
+  before_script:
+    - npm install --global pnpm@10.17.1
+    - pnpm config set store-dir "$PNPM_STORE_DIR"
   cache:
+    key:
+      files:
+        - app/pnpm-lock.yaml
     paths:
-      - .npm/
+      - .pnpm-store/
 
 variables:
-  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  PNPM_STORE_DIR: "$CI_PROJECT_DIR/.pnpm-store"
 
 build_app:
   stage: build
   script:
     - cd app
-    - npm install
+    - pnpm install --frozen-lockfile
   artifacts:
     paths:
       - app/node_modules/
@@ -34,4 +40,4 @@ lint_app:
       artifacts: true
   script:
     - cd app
-    - npm run lint -- --max-warnings=0
+    - pnpm run lint -- --max-warnings=0
