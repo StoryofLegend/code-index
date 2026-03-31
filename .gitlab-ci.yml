@@ -40,4 +40,4 @@ lint_app:
       artifacts: true
   script:
     - cd app
-    - pnpm run lint -- --max-warnings=0
+    - pnpm run lint --max-warnings=0
