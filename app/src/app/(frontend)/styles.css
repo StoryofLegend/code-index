@@ -1,23 +1,19 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-html {
-  -webkit-font-smoothing: antialiased;
-}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    @apply box-border;
+  }
 
-body {
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-}
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
 
-img,
-video {
-  max-width: 100%;
-  height: auto;
-  display: block;
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
 }
