@@ -1,0 +1,34 @@
+import { Given, Then, When } from '@cucumber/cucumber'
+import { expect } from '@playwright/test'
+import type { PlaywrightWorld } from '../support/world.js'
+
+function buildUniqueEmail(): string {
+  return `signup-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`
+}
+
+Given('I navigate to the registration page', async function (this: PlaywrightWorld) {
+  await this.page.goto(`${this.baseURL}/register`)
+})
+
+When('I enter a valid email and a compliant password', async function (this: PlaywrightWorld) {
+  const email = buildUniqueEmail()
+  const password = 'Password1'
+
+  await this.page.fill('input[name="email"]', email)
+  await this.page.fill('input[name="password"]', password)
+})
+
+When('I click the {string} button', async function (this: PlaywrightWorld, buttonText: string) {
+  await this.page.getByRole('button', { name: buttonText }).click()
+})
+
+Then('I should be authenticated', async function (this: PlaywrightWorld) {
+  const cookies = await this.context.cookies()
+  const hasAuthCookie = cookies.some((cookie) => cookie.name.includes('payload-token'))
+
+  expect(hasAuthCookie).toBe(true)
+})
+
+Then('I should be redirected to the homepage', async function (this: PlaywrightWorld) {
+  await expect(this.page).toHaveURL(this.baseURL + '/')
+})
