@@ -19,11 +19,16 @@ When('I enter a valid email and a compliant password', async function (this: Pla
 })
 
 When('I click the {string} button', async function (this: PlaywrightWorld, buttonText: string) {
+  const registerResponse = this.page.waitForResponse(
+    (response) => response.url().includes('/api/auth/register') && response.request().method() === 'POST',
+  )
+
   await this.page.getByRole('button', { name: buttonText }).click()
+  await expect(await registerResponse).toBeTruthy()
 })
 
 Then('I should be authenticated', async function (this: PlaywrightWorld) {
-  const meResponse = await this.page.request.get(`${this.baseURL}/api/users/me`)
+  const meResponse = await this.context.request.get(`${this.baseURL}/api/users/me`)
   const mePayload = (await meResponse.json()) as { user?: unknown }
 
   expect(meResponse.ok()).toBe(true)

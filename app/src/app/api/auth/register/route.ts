@@ -23,13 +23,20 @@ function asRegisterPayload(body: unknown): RegisterPayload | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const formData = await request.formData()
-  const payload = asRegisterPayload({
-    email: formData.get('email'),
-    password: formData.get('password'),
-  })
+  const contentType = request.headers.get('content-type') ?? ''
+  const isJsonRequest = contentType.includes('application/json')
+  const body = isJsonRequest ? await request.json() : await request.formData()
+  const payload = isJsonRequest
+    ? asRegisterPayload(body)
+    : asRegisterPayload({
+        email: (body as FormData).get('email'),
+        password: (body as FormData).get('password'),
+      })
 
   if (!payload) {
+    if (isJsonRequest) {
+      return NextResponse.json({ error: 'invalid_input' }, { status: 400 })
+    }
     return NextResponse.redirect(new URL('/register?error=invalid_input', request.url), 303)
   }
 
@@ -44,6 +51,9 @@ export async function POST(request: Request): Promise<Response> {
   })
 
   if (!createResponse.ok) {
+    if (isJsonRequest) {
+      return NextResponse.json({ error: 'registration_failed' }, { status: 400 })
+    }
     return NextResponse.redirect(new URL('/register?error=registration_failed', request.url), 303)
   }
 
@@ -56,10 +66,15 @@ export async function POST(request: Request): Promise<Response> {
   })
 
   if (!loginResponse.ok) {
+    if (isJsonRequest) {
+      return NextResponse.json({ error: 'login_failed' }, { status: 401 })
+    }
     return NextResponse.redirect(new URL('/register?error=login_failed', request.url), 303)
   }
 
-  const response = NextResponse.redirect(new URL('/', request.url), 303)
+  const response = isJsonRequest
+    ? NextResponse.json({ success: true })
+    : NextResponse.redirect(new URL('/', request.url), 303)
   const setCookie = loginResponse.headers.get('set-cookie')
 
   if (setCookie) {
