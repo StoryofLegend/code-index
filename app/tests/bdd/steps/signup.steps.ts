@@ -23,10 +23,11 @@ When('I click the {string} button', async function (this: PlaywrightWorld, butto
 })
 
 Then('I should be authenticated', async function (this: PlaywrightWorld) {
-  const cookies = await this.context.cookies()
-  const hasAuthCookie = cookies.some((cookie) => cookie.name.includes('payload-token'))
+  const meResponse = await this.page.request.get(`${this.baseURL}/api/users/me`)
+  const mePayload = (await meResponse.json()) as { user?: unknown }
 
-  expect(hasAuthCookie).toBe(true)
+  expect(meResponse.ok()).toBe(true)
+  expect(Boolean(mePayload.user)).toBe(true)
 })
 
 Then('I should be redirected to the homepage', async function (this: PlaywrightWorld) {
