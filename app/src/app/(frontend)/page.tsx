@@ -1,7 +1,39 @@
+import Link from 'next/link'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+
 export default function HomePage() {
   return (
-    <main>
-      <h1>code-index</h1>
-    </main>
+    <section className="mx-auto max-w-3xl space-y-8">
+      <div className="space-y-4 text-center">
+        <p className="text-sm font-medium uppercase tracking-wider text-slate-600">Code Search Platform</p>
+        <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">code-index</h1>
+        <p className="text-lg text-slate-600">
+          Create your account to get a personal and persistent experience while exploring your project knowledge base.
+        </p>
+      </div>
+
+      <div className="flex justify-center gap-3">
+        <Button asChild size="lg">
+          <Link href="/register">Get Started</Link>
+        </Button>
+        <Button asChild variant="secondary" size="lg">
+          <Link href="/register">Register</Link>
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Personal workspace</CardTitle>
+          <CardDescription>Your account unlocks personalized sessions and saved usage across visits.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-slate-600">
+            Sign up with a valid email and a compliant password to be automatically authenticated and redirected to the
+            home page.
+          </p>
+        </CardContent>
+      </Card>
+    </section>
   )
 }

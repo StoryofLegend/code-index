@@ -21,6 +21,7 @@ export default defineConfig({
           include: ['tests/int/**/*.int.spec.ts'],
           environment: 'node',
           setupFiles: ['./vitest.setup.ts'],
+          fileParallelism: false,
         },
       },
     ],
