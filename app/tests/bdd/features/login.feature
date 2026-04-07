@@ -10,6 +10,7 @@ Feature: Login
     And I submit the login form
     Then I should be authenticated after login
     And I should be redirected to the homepage after login
+    And I should see the authenticated homepage message
 
   Scenario: Login with invalid credentials
     Given I navigate to the login page
