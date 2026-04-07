@@ -22,6 +22,25 @@ function asRegisterPayload(body: unknown): RegisterPayload | null {
   }
 }
 
+function isDuplicateEmailError(responseBody: unknown): boolean {
+  if (!responseBody || typeof responseBody !== 'object') return false
+
+  const candidate = responseBody as {
+    errors?: Array<{ data?: { errors?: Array<{ message?: string; path?: string }> } }>
+  }
+
+  return Boolean(
+    candidate.errors?.some((issue) =>
+      issue.data?.errors?.some(
+        (fieldError) =>
+          fieldError.path === 'email' &&
+          typeof fieldError.message === 'string' &&
+          fieldError.message.toLowerCase().includes('already registered'),
+      ),
+    ),
+  )
+}
+
 export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get('content-type') ?? ''
   const isJsonRequest = contentType.includes('application/json')
@@ -51,10 +70,16 @@ export async function POST(request: Request): Promise<Response> {
   })
 
   if (!createResponse.ok) {
+    const createErrorBody = await createResponse.json().catch(() => null)
+    const duplicateEmail = isDuplicateEmailError(createErrorBody)
+
     if (isJsonRequest) {
-      return NextResponse.json({ error: 'registration_failed' }, { status: 400 })
+      return NextResponse.json({ error: duplicateEmail ? 'email_already_used' : 'registration_failed' }, { status: 400 })
     }
-    return NextResponse.redirect(new URL('/register?error=registration_failed', request.url), 303)
+    return NextResponse.redirect(
+      new URL(`/register?error=${duplicateEmail ? 'email_already_used' : 'registration_failed'}`, request.url),
+      303,
+    )
   }
 
   const loginResponse = await fetch(`${origin}/api/users/login`, {

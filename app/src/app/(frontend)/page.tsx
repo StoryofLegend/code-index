@@ -1,8 +1,31 @@
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { getAuthSession } from '@/lib/server/auth-session'
 
-export default function HomePage() {
+export default async function HomePage() {
+  const session = await getAuthSession()
+
+  if (session.isAuthenticated) {
+    return (
+      <section className="mx-auto max-w-3xl space-y-8">
+        <div className="space-y-4 text-center">
+          <p className="text-sm font-medium uppercase tracking-wider text-slate-600">Code Search Platform</p>
+          <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">code-index</h1>
+          <p className="text-lg text-slate-600">You&apos;re already logged in.</p>
+          {session.email ? <p className="text-sm text-slate-500">Signed in as {session.email}</p> : null}
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Welcome back</CardTitle>
+            <CardDescription>Your session is active. More personalized features are coming soon.</CardDescription>
+          </CardHeader>
+        </Card>
+      </section>
+    )
+  }
+
   return (
     <section className="mx-auto max-w-3xl space-y-8">
       <div className="space-y-4 text-center">
@@ -18,7 +41,7 @@ export default function HomePage() {
           <Link href="/register">Get Started</Link>
         </Button>
         <Button asChild variant="secondary" size="lg">
-          <Link href="/register">Register</Link>
+          <Link href="/login">Login</Link>
         </Button>
       </div>
 
