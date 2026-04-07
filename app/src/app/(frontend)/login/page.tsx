@@ -1,6 +1,7 @@
 'use client'
 
 import { useMutation } from '@tanstack/react-query'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type SubmitEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -59,6 +60,12 @@ export default function LoginPage() {
             <Button type="submit" className="w-full">
               {loginMutation.isPending ? 'Login in corso...' : 'Login'}
             </Button>
+            <p className="text-center text-sm text-slate-600">
+              You don't have an account?{' '}
+              <Link href="/register" className="font-medium text-slate-900 underline">
+                Register
+              </Link>
+            </p>
           </form>
         </CardContent>
       </Card>

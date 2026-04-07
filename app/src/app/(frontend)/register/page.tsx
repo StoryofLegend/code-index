@@ -1,6 +1,7 @@
 'use client'
 
 import { useMutation } from '@tanstack/react-query'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type SubmitEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -65,8 +66,14 @@ export default function RegisterPage() {
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
             <Button type="submit" className="w-full">
-              {registerMutation.isPending ? 'Registrazione in corso...' : 'Registrati'}
+              {registerMutation.isPending ? 'Registration in progress...' : 'Register'}
             </Button>
+            <p className="text-center text-sm text-slate-600">
+              You already have an account?{' '}
+              <Link href="/login" className="font-medium text-slate-900 underline">
+                Login
+              </Link>
+            </p>
           </form>
         </CardContent>
       </Card>
