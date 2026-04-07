@@ -61,7 +61,7 @@ export default function LoginPage() {
               {loginMutation.isPending ? 'Login in corso...' : 'Login'}
             </Button>
             <div className="text-center text-sm text-slate-600">
-              You don't have an account?{' '}
+              You don&apos;t have an account?{' '}
               <Link href="/register" className="font-medium text-slate-900 underline">
                 Register
               </Link>

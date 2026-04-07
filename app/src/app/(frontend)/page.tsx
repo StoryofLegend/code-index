@@ -12,7 +12,7 @@ export default async function HomePage() {
         <div className="space-y-4 text-center">
           <p className="text-sm font-medium uppercase tracking-wider text-slate-600">Code Search Platform</p>
           <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">code-index</h1>
-          <p className="text-lg text-slate-600">You're already logged in.</p>
+          <p className="text-lg text-slate-600">You&apos;re already logged in.</p>
           {session.email ? <p className="text-sm text-slate-500">Signed in as {session.email}</p> : null}
         </div>
 
