@@ -9,6 +9,10 @@ const registerResponseSchema = z.object({
   success: z.literal(true),
 })
 
+const registerErrorResponseSchema = z.object({
+  error: z.string(),
+})
+
 const loginResponseSchema = z.object({
   success: z.literal(true),
 })
@@ -42,8 +46,15 @@ export async function registerUser(payload: RegisterPayload): Promise<void> {
     credentials: 'include',
   })
 
-  const registerJson = registerResponseSchema.safeParse(await registerResponse.json())
+  const registerBody: unknown = await registerResponse.json().catch(() => null)
+  const registerJson = registerResponseSchema.safeParse(registerBody)
   if (!registerResponse.ok || !registerJson.success) {
+    const registerErrorJson = registerErrorResponseSchema.safeParse(registerBody)
+
+    if (registerErrorJson.success && registerErrorJson.data.error === 'email_already_used') {
+      throw new Error('This email has already been used.')
+    }
+
     throw new Error('Unable to register user.')
   }
 

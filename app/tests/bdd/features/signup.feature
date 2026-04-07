@@ -9,3 +9,10 @@ Feature: Signup
     And I click the "Registrati" button
     Then I should be authenticated
     And I should be redirected to the homepage
+
+  Scenario: Registration with an already used email
+    Given I navigate to the registration page
+    And an account already exists with a given email
+    When I enter an already used email and a compliant password
+    And I click the "Registrati" button
+    Then I should see an email already used error message

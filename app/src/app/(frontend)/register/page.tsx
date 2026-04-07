@@ -66,14 +66,14 @@ export default function RegisterPage() {
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
             <Button type="submit" className="w-full">
-              {registerMutation.isPending ? 'Registration in progress...' : 'Register'}
+              {registerMutation.isPending ? 'Registrazione in corso...' : 'Registrati'}
             </Button>
-            <p className="text-center text-sm text-slate-600">
+            <div className="text-center text-sm text-slate-600">
               You already have an account?{' '}
               <Link href="/login" className="font-medium text-slate-900 underline">
                 Login
               </Link>
-            </p>
+            </div>
           </form>
         </CardContent>
       </Card>
