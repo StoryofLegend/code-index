@@ -13,6 +13,9 @@ export function SiteHeader() {
           <Button variant="ghost" asChild>
             <Link href="/">Home</Link>
           </Button>
+          <Button variant="ghost" asChild>
+            <Link href="/login">Login</Link>
+          </Button>
           <Button asChild>
             <Link href="/register">Register</Link>
           </Button>

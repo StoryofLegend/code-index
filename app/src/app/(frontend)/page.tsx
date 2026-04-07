@@ -18,7 +18,7 @@ export default function HomePage() {
           <Link href="/register">Get Started</Link>
         </Button>
         <Button asChild variant="secondary" size="lg">
-          <Link href="/register">Register</Link>
+          <Link href="/login">Login</Link>
         </Button>
       </div>
 
