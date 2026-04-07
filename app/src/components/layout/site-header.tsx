@@ -1,7 +1,11 @@
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 
-export function SiteHeader() {
+type SiteHeaderProps = {
+  isAuthenticated: boolean
+}
+
+export function SiteHeader({ isAuthenticated }: SiteHeaderProps) {
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="container flex h-16 items-center justify-between">
@@ -13,9 +17,15 @@ export function SiteHeader() {
           <Button variant="ghost" asChild>
             <Link href="/">Home</Link>
           </Button>
-          <Button asChild>
-            <Link href="/register">Register</Link>
-          </Button>
+          {isAuthenticated ? (
+            <form action="/api/auth/logout" method="post">
+              <Button type="submit">Logout</Button>
+            </form>
+          ) : (
+            <Button asChild>
+              <Link href="/login">Authenticate</Link>
+            </Button>
+          )}
         </nav>
       </div>
     </header>
