@@ -1,14 +1,14 @@
 # Caricamento e Validazione URL Git
 
 ## Scopo della Funzionalità
-Questa funzionalità (rif. Card #13) permette agli utenti (sia visitatori non autenticati che utenti loggati) di inserire l'URL di un repository Git pubblico direttamente dalla homepage. Il sistema si occupa di validare sintatticamente l'URL e di verificare che il repository sia effettivamente accessibile e pubblico, fornendo un feedback immediato all'utente.
+Questa funzionalità (rif. Card #13) permette agli utenti autenticati di inserire l'URL di un repository Git pubblico direttamente dalla homepage. Il sistema si occupa di validare sintatticamente l'URL e di verificare che il repository sia effettivamente accessibile e pubblico, fornendo un feedback immediato all'utente.
 
 ## Architettura e Componenti Principali
 
 La funzionalità è divisa in due livelli principali: l'interfaccia utente (Frontend) e la logica di validazione (Utility).
 
 ### 1. Interfaccia Utente (UI)
-**File:** `app/src/components/ui/gitUrlForm.tsx`
+**File:** `app/src/components/layout/git-url-form.tsx`
 È un "client component" React integrato nella homepage del progetto.
 *   **Accessibilità:** Implementa etichette ARIA (`aria-label`, `aria-live="polite"`) per garantire la corretta lettura degli stati da parte degli screen reader.
 *   **Gestione degli Stati:** Gestisce in modo asincrono l'invio del form, mostrando immediatamente uno stato di "Loading" in attesa della validazione di rete.

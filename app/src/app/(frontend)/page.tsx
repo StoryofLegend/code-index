@@ -1,7 +1,7 @@
 import Link from 'next/link'
+import GitUrlForm from '@/components/layout/git-url-form'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import GitUrlForm from '@/components/ui/gitUrlForm'
 import { getAuthSession } from '@/lib/server/auth-session'
 
 export default async function HomePage() {
@@ -73,8 +73,6 @@ export default async function HomePage() {
           </p>
         </CardContent>
       </Card>
-
-      <GitUrlForm />
     </section>
   )
 }

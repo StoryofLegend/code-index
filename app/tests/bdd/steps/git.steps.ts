@@ -4,6 +4,25 @@ import type { PlaywrightWorld } from '../support/world.js'
 
 const publicGitHubRepositories = new Set(['microsoft/TypeScript'])
 
+function buildUniqueEmail(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`
+}
+
+async function authenticateUser(this: PlaywrightWorld) {
+  const email = buildUniqueEmail('git-url')
+  const password = 'Password1'
+
+  const createResponse = await this.context.request.post(`${this.baseURL}/api/users`, {
+    data: { email, password },
+  })
+  expect(createResponse.ok()).toBe(true)
+
+  const loginResponse = await this.context.request.post(`${this.baseURL}/api/users/login`, {
+    data: { email, password },
+  })
+  expect(loginResponse.ok()).toBe(true)
+}
+
 async function mockRepositoryAvailability(this: PlaywrightWorld) {
   await this.page.route('https://api.github.com/repos/**', async (route) => {
     const requestUrl = new URL(route.request().url())
@@ -19,6 +38,7 @@ async function mockRepositoryAvailability(this: PlaywrightWorld) {
 }
 
 Given("che mi trovo sulla homepage dell'applicazione", async function (this: PlaywrightWorld) {
+  await authenticateUser.call(this)
   await mockRepositoryAvailability.call(this)
   await this.page.goto(this.baseURL)
 })
