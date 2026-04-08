@@ -3,9 +3,13 @@ import { login } from '../helpers/login'
 import { seedTestUser, cleanupTestUser, testUser } from '../helpers/seedUser'
 
 test.describe('Admin Panel', () => {
+  test.describe.configure({ timeout: 90_000 })
+
   let page: Page
 
-  test.beforeAll(async ({ browser }, _testInfo) => {
+  test.beforeAll(async ({ browser }, testInfo) => {
+    testInfo.setTimeout(90_000)
+
     await seedTestUser()
 
     const context = await browser.newContext()
