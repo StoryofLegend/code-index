@@ -32,7 +32,7 @@ Groq offre inferenza accelerata su hardware proprietario con un piano free (30/6
 
 **Pros:** velocità di inferenza eccezionale, ottimo per prototipi dove la reattività è prioritaria, API compatibile con OpenAI SDK (drop-in replacement).
 
-**Cons:** rate limit giornaliero di token più restrittivo rispetto a Gemini; i dati vengono inviati a Groq; meno affidabile per task complessi di comprensione del codice rispetto a modelli più grandi.
+**Cons:** rate limit giornaliero di token più restrittivo rispetto a modelli locali; i dati vengono inviati a Groq; meno affidabile per task complessi di comprensione del codice rispetto a modelli più grandi.
 
 ### Benchmark di valutazione per modelli
 
@@ -70,7 +70,7 @@ MMLU valuta la **conoscenza e il ragionamento** dei modelli su 57 discipline acc
 | StarCoder2 (7B)          | 7B     | 35.4      | 54.4  | —        | 38.8 |
 |LLaMA 3.1 Instruct (8B)   | 8B     | 72.6      | —     | 72.8     | 69.4 |
 ||
-|**Modelli GroqAPI**|
+|**Modelli Large / API-based**|
 | Kimi K2-Instruct-0905 (32B)| ~1T    | 93.3      | —    | 80.3     | 89.5 |
 | LLaMA 3.3 (70B)          | 70B    | 88.4      | —    | 87.6     | 86.0 |
 | GPT-OSS (120B)           | 120B   | 87.0      | —    | —        | 90.0 |
