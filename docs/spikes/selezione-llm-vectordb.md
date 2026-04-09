@@ -46,7 +46,7 @@ Creato da Google, MBPP raccoglie circa **500 problemi di programmazione Python**
 
 #### EvalPlus
 
-EvalPlus è un framework che **estende e potenzia** benchmark esistenti come HumanEval e MBPP. Il problema principale dei benchmark originali è che i loro test case sono pochi e spesso poco rigorosi, rendendo possibile "passare" anche con soluzioni difettose. EvalPlus aggiunge automaticamente un numero molto maggiore di test case generati (anche con l'ausilio di LLM e fuzzing), rendendo la valutazione molto più robusta. Le versioni potenziate si chiamano **HumanEval+** e **MBPP+**.
+EvalPlus è un framework che **estende e potenzia** benchmark esistenti come HumanEval e MBPP. Il problema principale dei benchmark originali è che i loro test case sono pochi e spesso poco rigorosi, rendendo possibile "passare" anche con soluzioni difettose. EvalPlus aggiunge automaticamente un numero molto maggiore di test case generati (anche con l'ausilio di LLM e fuzzing), rendendo la valutazione molto più robusta.
 
 #### MMLU (Massive Multitask Language Understanding)
 
@@ -71,7 +71,7 @@ MMLU valuta la **conoscenza e il ragionamento** dei modelli su 57 discipline acc
 |LLaMA 3.1 Instruct (8B)   | 8B     | 72.6      | —     | 72.8     | 69.4 |
 ||
 |**Modelli GroqAPI**|
-| Kimi K2-Instruct         | ~1T    | 93.3      | —    | 80.3     | 89.5 |
+| Kimi K2-Instruct-0905 (32B)| ~1T    | 93.3      | —    | 80.3     | 89.5 |
 | LLaMA 3.3 (70B)          | 70B    | 88.4      | —    | 87.6     | 86.0 |
 | GPT-OSS (120B)           | 120B   | 87.0      | —    | —        | 90.0 |
 
@@ -227,18 +227,21 @@ LangChain è un framework general-purpose per costruire applicazioni basate su L
 
 ### LLM
 
-Dopo un'attenta analisi, la selezione ricade sui modelli Qwen2.5-Coder Instruct 3B/7B (eccellenti in coding tasks ma anche comprensione generale MMLU), DeepCoder 6.7B (training su repository e gestione dipendenze). 
-Avendo valutato come poco affidabile Groq API per l'infrastruttura che si intende creare, il modello Kimi K2-0905 Instruct (migliore tra quelli a disposizione da Groq) verrà considerato in futuro come modello fallback. 
+Dopo un'attenta analisi, la selezione ricade sui modelli Qwen2.5-Coder Instruct 3B (eccellente in coding tasks ma anche comprensione generale MMLU) e Kimi K2-Instruct-0905 (migliore tra quelli a disposizione da Groq) che nonostante l'uso tramite API implichi una dipendenza e un invio di dati, ha performance eccellenti che non possono essere ignorate.  
 
-| Criterio | Qwen2.5-Coder 3B | Qwen2.5-Coder 7B | DeepCoder 6.7B |
-|---|---|---|---|
-|Tempo di esecuzione|
+Si testano, a questo punto, i tempi di esecuzione dei modelli su un PC Consumer Intel i3-10100, 16GB RAM, NO-GPU.
+
+| Criterio | Qwen2.5-Coder 3B | Kimi K2-Instruct-0905 (API) |
+|---|---|---|
+|Tempo di esecuzione| 15.64 sec | 1.31 sec|
+
+Non c'è confronto, il modello utilizzato tramite Groq API ha performance migliori su tutti i benchmark e una velocità nettamente superiore che rende l'utilizzo molto agevole. 
 
 ### Vector Database
 
 | Criterio | ChromaDB | FAISS | Qdrant |
 |---|---|---|---|
-| Velocità di integrazione (MVP) | Alta | Bassa | Media |
+| Velocità di integrazione | Alta | Bassa | Media |
 | Performance su larga scala | Media | Alta | Alta |
 | Filtraggio metadata | Buono | Manuale | Eccellente |
 | Persistenza out-of-the-box | Sì | No | Sì (con config) |
@@ -259,7 +262,11 @@ Avendo valutato come poco affidabile Groq API per l'infrastruttura che si intend
 
 ### LLM: Modello 
 
-Adottiamo **Modello** come LLM primario per la fase MVP.
+Adottiamo **Kimi K2-Instruct-0905** come LLM primario per la fase MVP.
+
+Alla fine considerando l'applicativo nel suo complesso, l'aspetto di privacy nelle request ai modelli è relativo, in quanto il codice è pubblico se caricato dal link github e si può predisporre una pipeline, eventualmente, per evitare la condivisione di informazioni riservate.
+
+Nel piano gratuito, il modello `moonshotai/kimi-k2-instruct-0905` è disponibile con limiti di 60 RequestPerMinute, 1.000 RequestPerDay, 10.000 TokenPerMinute e 300.000 TokenPerDay. Per il carico previsto nell'MVP, queste soglie risultano più che sufficienti per un utente medio. In una fase successiva sarà comunque possibile passare ad un piano a pagamento per supportare volumi piu elevati e superare i vincoli del free tier.
 
 ### Vector DB: ChromaDB
 
@@ -280,8 +287,8 @@ Data la sua gestione nativa della fase di Ingestion, la sua natura data-centric 
 | Componente | Scelta | Motivazione |
 |---|---|---|
 | Embedding model | vedi spike chunking | vedi spike chunking |
-| LLM |  |  |
-| LLM fallback | Kimi K2-0905-Instruct | Può reggere poche richieste, ottime performance i coding. |
+| LLM | Kimi K2-0905-Instruct | Può reggere parecchie richieste, ottime performance in coding. |
+| LLM fallback | GPT-OSS (120B) | Può reggere nuove richieste anche se i token del principale sono esauriti, ottime performance in tutti i benchmark. |
 | Vector DB | ChromaDB (embedded) | Semplicità, no infra, persistenza. |
 | Orchestrazione | LlamaIndex | Document-centric, ingestion nativa, integrazione con vector store. |
 
