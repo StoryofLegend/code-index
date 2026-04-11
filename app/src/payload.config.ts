@@ -10,6 +10,7 @@ import { Media } from './collections/Media'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
+const databaseUrl = process.env.DATABASE_URL || process.env.DATABASE_URI || ''
 
 export default buildConfig({
   admin: {
@@ -26,7 +27,7 @@ export default buildConfig({
   },
   db: sqliteAdapter({
     client: {
-      url: process.env.DATABASE_URL || '',
+      url: databaseUrl,
     },
   }),
   sharp,
