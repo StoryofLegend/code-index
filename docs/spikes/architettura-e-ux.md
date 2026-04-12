@@ -34,7 +34,7 @@ All'invio, il sistema controlla se la repository esiste già nel database (dedup
 └─────────────────────────┴──────────────────────────┘
 ```
 
-**Durante l'indicizzazione** il resoconto è sostituito da un progress stepper che mostra le fasi in sequenza:
+**Durante l'indicizzazione** la chat è sostituita da un progress stepper che mostra le fasi in sequenza:
 
 ```
 [✓] Repository trovata
@@ -44,7 +44,7 @@ All'invio, il sistema controlla se la repository esiste già nel database (dedup
 [ ] Pronto
 ```
 
-**Reveal progressivo:** il resoconto viene mostrato non appena disponibile (pochi secondi dopo la clonazione), senza aspettare il completamento degli embedding. La colonna chat rimane disabilitata — con un tooltip esplicativo — fino a quando il vector store non è popolato.
+**Reveal progressivo:** il resoconto viene mostrato non appena disponibile (pochi secondi dopo la clonazione), senza aspettare il completamento degli embedding.∂
 
 **Domande suggerite:** quando la chat si sblocca, vengono proposte 3–4 domande predefinite per abbassare la frizione iniziale (es. "Come funziona l'autenticazione?", "Qual è l'entry point principale?").
 
@@ -124,9 +124,9 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 | Next.js → RAG (avvia job)                    | REST POST fire-and-forget | Il RAG processa in modo asincrono                               |
 | RAG → Next.js (aggiornamenti stato)          | Webhook REST              | Funziona indipendentemente dallo stato del browser              |
 | Browser → Next.js (messaggio chat)           | REST POST                 | Gestito da Vercel AI SDK (`useChat`)                            |
-| Next.js → Browser (risposta chat)            | SSE streaming             | Vercel AI SDK (`streamText`) — token per token                  |
 | Next.js → RAG (chat)                         | REST POST                 | Il RAG recupera i chunk, chiama l'LLM e restituisce la risposta |
 | RAG → Next.js (risposta chat)                | SSE streaming             | Next.js fa da proxy verso il browser                            |
+| Next.js → Browser (risposta chat)            | SSE streaming             | Vercel AI SDK (`streamText`) — token per token                  |
 
 
 **Nota sul browser chiuso durante l'indicizzazione:** il processo RAG è completamente indipendente dal browser. I webhook aggiornano Payload anche se nessun client è connesso. Alla riapertura del sito, l'utente trova lo stato corrente nel DB e la connessione SSE si reinizializza da lì.
