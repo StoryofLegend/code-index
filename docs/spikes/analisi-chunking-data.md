@@ -102,7 +102,20 @@ Il trade-off qui è tra specializzazione e complessità operativa: `all-MiniLM-L
 
 ---
 
-## 5. Conclusione e Decisione Finale
+## 5. Scelte strutturali
+
+Ai fini di ottenere una struttura solida, si considera l'introduzione di varie tecniche che migliorino fin da subito l'efficacia del Retrieval.
+Per raggiungere questo scopo si è valutato di introdurre:
+
+- **Re-ranker**: un modello di re-ranking (es. un cross-encoder come `BAAI/bge-reranker-base`) **rivaluta e riordina** i risultati in base alla reale rilevanza rispetto alla query. Questo secondo passaggio è più costoso computazionalmente ma opera su un insieme già ristretto di candidati, migliorando sensibilmente la precisione dei chunk passati al contesto del LLM.
+- **Adaptive-k**: anziché fissare staticamente il numero di documenti recuperati, il sistema **regola dinamicamente il valore di k** in base a segnali come la distribuzione dei punteggi di similarità o una soglia minima di confidence. In questo modo si evita sia di passare al LLM troppo poco contesto (risposte incomplete) sia troppo (rumore e potenziale degrado della qualità).
+- **Hybrid search**: **combinazione di ricerca vettoriale** (dense retrieval, basata su embedding semantici) **e ricerca keyword-based** (sparse retrieval, tipicamente BM25). I due segnali vengono fusi tramite Reciprocal Rank Fusion (RRF) o una pesatura lineare, consentendo di catturare sia la similarità semantica sia la corrispondenza lessicale esatta - particolarmente utile su codebase dove nomi di funzioni, classi e simboli specifici devono essere ritrovati con precisione.
+
+Per completare il quadro, l'introduzione di **metadati** è inevitabile ai fini di ridurre le allucinazioni e di ottimizzare il retrieval. Ad ogni chunk vengono associati metadati strutturati quali: **1. percorso del file, 2. id del repository, 3. linguaggio di programmazione, 4. chunk type: nome della funzione o classe di appartenenza, 5. numero di riga iniziale e riga finale del chunk considerato**. Questi metadati assolvono una duplice funzione: da un lato abilitano il **metadata filtering** in fase di retrieval (restringendo la ricerca a porzioni rilevanti della codebase), dall'altro **arricchiscono il contesto** fornito al LLM, riducendo il rischio che la risposta generata sia scollegata dalla struttura effettiva del progetto.
+
+---
+
+## 6. Conclusione e Decisione Finale
 
 **Adottiamo `SemanticSplitter` e `CodeSplitter` come strategia ibrida di chunking per gli input forniti al sistema CodeIndex e `jina-embeddings-v2-base-code` come modello di embedding di riferimento.**
 
@@ -110,6 +123,8 @@ La motivazione è duplice. Da un lato, l'input attuale del sistema è composto d
 Il modello di embedding scelto è `jina-embeddings-v2-base-code` che resta l'opzione più coerente con il dominio applicativo, perché gestisce bene sia documentazione tecnica sia snippet di codice, senza imporre una dipendenza infrastrutturale aggiuntiva come Ollama.
 
 Per mantenere il sistema estendibile, conviene isolare fin da subito due responsabilità in moduli separati: una `ChunkingStrategy` configurabile per tipo di file e una `EmbeddingProvider` astratta, così da poter introdurre una strategia ibrida del tipo `README -> SemanticSplitter` e `file sorgente -> CodeSplitter` senza toccare la pipeline di ingestion.
+
+A supporto della pipeline di retrieval, le scelte strutturali introducono un **re-ranker** che rivaluta i candidati recuperati migliorando la precisione del contesto passato al LLM, mentre **adaptive-k** e **hybrid search** verranno introdotti in una fase successiva. Ogni chunk viene inoltre arricchito di **metadati strutturati** (percorso file, repository, linguaggio, tipo di chunk, righe di riferimento) che abilitano il **metadata filtering** e riducono il rischio di risposte slegate dalla struttura reale del progetto.
 
 **Trigger per rivalutare la decisione:** estensione dell'ingestion ai file sorgente del repository oltre ai `README`, introduzione ufficiale di Ollama nello stack di deploy, necessita di retrieval multilingua su codice + documentazione, oppure pressione forte su memoria/latency che renda preferibile un modello più leggero come `bge-small-en`.
 
@@ -125,3 +140,4 @@ Per mantenere il sistema estendibile, conviene isolare fin da subito due respons
 - [BAAI - bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
 - [BAAI - bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5)
 - [BAAI - bge-m3](https://huggingface.co/BAAI/bge-m3)
+- [BAAI - bge-reranker-base](https://huggingface.co/BAAI/bge-reranker-base)
