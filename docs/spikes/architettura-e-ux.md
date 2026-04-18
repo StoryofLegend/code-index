@@ -67,10 +67,10 @@ flowchart TD
     NextApp -->|"POST /index"| RAGService["RAG Service (FastAPI)"]
     RAGService -->|"POST /api/internal/webhook"| NextApp
     NextApp -->|"read / write"| PayloadDB["SQLite (Payload)"]
-    RAGService -->|clone| GitHub
-    RAGService -->|"write embeddings"| ChromaDB
+    RAGService -->|clone| GitHosting["Git Hosting (GitHub / GitLab)"]
+    RAGService -->|"write embeddings"| ChromaDB["ChromaDB (embedded)"]
     NextApp -->|"POST /api/repos/id/chat"| RAGService
-    RAGService -->|"streamText"| LLM
+    RAGService -->|"streamText"| LLM["LLM (Kimi K2 via Groq)"]
     RAGService -->|"streaming response"| NextApp
 ```
 
@@ -92,11 +92,11 @@ flowchart TD
 
 **Responsabilità:**
 
-- Clonazione della repository (`gitpython`, shallow clone `--depth=1`)
+- Clonazione della repository (`gitpython`, shallow clone `--depth=1`) da GitHub o GitLab
 - Lettura dei file chiave per il resoconto (README, manifest delle dipendenze, entry point, directory tree)
 - Generazione del resoconto tramite chiamata LLM diretta su un insieme ristretto di file (non richiede embeddings)
-- Chunking AST-based dell'intera codebase (split per funzione/classe tramite `tree-sitter`)
-- Generazione degli embedding e scrittura su ChromaDB con i metadata necessari
+- Chunking ibrido: `CodeSplitter` (tree-sitter, AST-based) per i file sorgente; `SemanticSplitter` per README e documentazione markdown
+- Generazione degli embedding (`jina-embeddings-v2-base-code`) e scrittura su ChromaDB con i metadata necessari
 - Notifica degli step completati a Next.js via webhook REST
 - Chat: riceve una query, recupera i chunk più rilevanti filtrati per `repo_id`, genera la risposta tramite LLM e la restituisce in streaming a Next.js
 
@@ -220,10 +220,11 @@ collection.query(
 | Tecnologia                                 | Ruolo                                 | Motivazione                                                                                                                             |
 | ------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **Vercel AI SDK** (`ai`, `@ai-sdk/openai`) | Comunicazione chat frontend ↔ backend | `useChat` gestisce stato messaggi e SSE lato client; `streamText` gestisce lo streaming verso il browser lato server — zero boilerplate |
-| **ChromaDB**                               | Vector store                          | Locale, nessuna infrastruttura aggiuntiva per MVP, API Python semplice                                                                  |
-| **LlamaIndex**                             | Chunking e pipeline RAG               | Splitter AST-based per codice (`LlamaParse`)                                             |
-| **GitPython**                              | Clonazione repository                 | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP                                    |
-| **LLM To be defined**                      | Embedding e LLM                       | `per gli embedding` per resoconto e chat                                                                                                |
+| **ChromaDB** (embedded)                    | Vector store                          | In-process, nessuna infrastruttura aggiuntiva per MVP, persistenza automatica su disco, API Python semplice                             |
+| **LlamaIndex**                             | Chunking e pipeline RAG               | `CodeSplitter` (tree-sitter) per sorgenti, `SemanticSplitter` per README/markdown; integrazione nativa con ChromaDB                    |
+| **GitPython**                              | Clonazione repository                 | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP; supporta GitHub e GitLab          |
+| **jina-embeddings-v2-base-code**           | Modello di embedding                  | Specializzato su codice e documentazione tecnica; ottimo compromesso qualità/costo operativo su CPU. Vedi [spike chunking](./analisi-chunking-data.md) |
+| **Kimi K2-Instruct-0905** (Groq API)       | LLM per resoconto e chat              | Performance top su coding e knowledge generalista; fallback GPT-OSS 120B. Vedi [spike LLM](./selezione-llm-vectordb.md)                 |
 | **FastAPI + uvicorn**                      | RAG Service                           | Async nativo, perfetto per job di indicizzazione potenzialmente lunghi                                                                  |
 
 ---
