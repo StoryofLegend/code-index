@@ -119,6 +119,7 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 
 ## 4. Protocolli di Comunicazione
 
+Per la specifica dettagliata di endpoint, payload e formato delle response vedere [docs/api-contracts.md](../api-contracts.md).
 
 | Comunicazione                                | Protocollo                | Note                                                            |
 | -------------------------------------------- | ------------------------- | --------------------------------------------------------------- |
