@@ -23,13 +23,10 @@ export async function DELETE(
 
   const payload = await getPayload({ config })
 
-  // 2. Find repository
-  const repo = await payload.findByID({
-    collection: 'repositories',
-    id,
-    depth: 0,
-    overrideAccess: true,
-  })
+  // 2. Find repository — findByID throws when not found, so we catch it
+  const repo = await payload
+    .findByID({ collection: 'repositories', id, depth: 0, overrideAccess: true })
+    .catch(() => null)
 
   if (!repo) {
     return NextResponse.json({ error: 'not_found' }, { status: 404 })
