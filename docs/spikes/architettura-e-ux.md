@@ -12,7 +12,10 @@ Definire l'architettura generale e il flusso utente di **CodeIndex**: un tool ch
 
 Schermata minimalista. L'unica azione disponibile è incollare un URL GitHub e avviare l'analisi.
 
-All'invio, il sistema controlla se la repository esiste già nel database (deduplication per `owner` + `name` estratti dall'URL). Se trovata con stato `ready`, l'utente viene reindirizzato direttamente alla pagina della repo senza re-indicizzare. Altrimenti viene creato un nuovo documento su Payload e si avvia il processo.
+All'invio, il sistema controlla se la repository esiste già nel database (deduplication per `owner` + `name` estratti dall'URL):
+
+- **Repo trovata con stato `ready`:** l'utente corrente viene aggiunto al campo `users` della repo (se non già presente) e viene reindirizzato direttamente alla pagina senza re-indicizzare.
+- **Repo non trovata:** viene creato un nuovo documento su Payload con l'utente corrente in `createdBy` e in `users`, e si avvia il processo di indicizzazione.
 
 ### 2.2 Pagina Repo (`/repos/[id]`)
 
@@ -52,7 +55,7 @@ All'invio, il sistema controlla se la repository esiste già nel database (dedup
 
 ### 2.3 Lista Repo (`/repos`)
 
-Griglia delle repository già indicizzate. Per ogni scheda: nome e owner, data di indicizzazione, badge di stato, anteprima di una riga del resoconto. Permette di tornare su lavori precedenti senza re-indicizzare.
+Griglia delle repository associate all'utente corrente (filtrate per `users` contains utente). Per ogni scheda: nome e owner, data di indicizzazione, badge di stato, anteprima di una riga del resoconto. Permette di tornare su lavori precedenti senza re-indicizzare.
 
 ---
 
@@ -138,20 +141,24 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 ### 5.1 `Repositories`
 
 
-| Campo          | Tipo        | Note                                                                          |
-| -------------- | ----------- | ----------------------------------------------------------------------------- |
-| `githubUrl`    | text        | URL completo, usato per deduplication                                         |
-| `owner`        | text        | Estratto dall'URL (`github.com/{owner}/{name}`)                               |
-| `name`         | text        | Estratto dall'URL                                                             |
-| `commitId`     | text        | SHA del commit HEAD al momento del clone                                      |
-| `status`       | enum        | `pending                                                                      |
-| `progress`     | number      | 0–100, per la progress bar nella fase di embedding                            |
-| `summary`      | JSON        | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point |
-| `errorMessage` | text        | Opzionale, popolato in caso di errore                                         |
-| `createdBy`    | rel → Users |                                                                               |
+| Campo          | Tipo                    | Note                                                                          |
+| -------------- | ----------------------- | ----------------------------------------------------------------------------- |
+| `githubUrl`    | text                    | URL completo, usato per deduplication                                         |
+| `owner`        | text                    | Estratto dall'URL (`github.com/{owner}/{name}`)                               |
+| `name`         | text                    | Estratto dall'URL                                                             |
+| `commitId`     | text                    | SHA del commit HEAD al momento del clone                                      |
+| `status`       | enum                    | `pending \| cloning \| summarizing \| embedding \| ready \| error`            |
+| `progress`     | number                  | 0–100, per la progress bar nella fase di embedding                            |
+| `summary`      | JSON                    | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point |
+| `errorMessage` | text                    | Opzionale, popolato in caso di errore                                         |
+| `createdBy`    | rel → Users             | Chi ha avviato l'indicizzazione                                               |
+| `users`        | rel → Users (hasMany)   | Tutti gli utenti che hanno aggiunto questa repo alla propria lista            |
 
 
-nota: il commit id viene aggiornato dal RAG service quando aggiorna lo status a summarizing
+**Note:**
+- `commitId` viene aggiornato dal RAG service quando aggiorna lo status a `summarizing`.
+- `users` viene popolato al momento della creazione (con `createdBy`) e ogni volta che un utente arriva su una repo già `ready` tramite la homepage: se non è già presente nell'array, viene aggiunto.
+- La GET `/repos` filtra le repository dove l'utente corrente compare in `users`.
 
 ### 5.2 `ChatSessions`
 
