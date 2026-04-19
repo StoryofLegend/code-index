@@ -40,6 +40,9 @@ export async function GET(
           const currentStatus = repo.status ?? 'pending'
           const currentProgress = repo.progress ?? 0
 
+          const currentSummary = repo.summary ?? null
+          const currentErrorMessage = repo.errorMessage ?? null
+
           const statusChanged = currentStatus !== lastStatus
           const progressChanged = currentProgress !== lastProgress
 
@@ -50,6 +53,12 @@ export async function GET(
             }
             if (repo.commitId) {
               eventData.commitId = repo.commitId
+            }
+            if (currentSummary) {
+              eventData.summary = currentSummary
+            }
+            if (currentErrorMessage) {
+              eventData.errorMessage = currentErrorMessage
             }
             send(eventData)
             lastStatus = currentStatus
