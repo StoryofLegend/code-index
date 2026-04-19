@@ -2,8 +2,6 @@ import { Given, Then, When } from '@cucumber/cucumber'
 import { expect } from '@playwright/test'
 import type { PlaywrightWorld } from '../support/world.js'
 
-const publicGitHubRepositories = new Set(['microsoft/TypeScript'])
-
 function buildUniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`
 }
@@ -23,29 +21,38 @@ async function authenticateUser(this: PlaywrightWorld) {
   expect(loginResponse.ok()).toBe(true)
 }
 
-async function mockRepositoryAvailability(this: PlaywrightWorld) {
-  await this.page.route('https://api.github.com/repos/**', async (route) => {
-    const requestUrl = new URL(route.request().url())
-    const repositoryPath = requestUrl.pathname.replace(/^\/repos\//, '')
-    const isPublicRepository = publicGitHubRepositories.has(repositoryPath)
+async function mockReposEndpoint(this: PlaywrightWorld, succeed: boolean) {
+  await this.page.route('**/api/repos', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
 
-    await route.fulfill({
-      status: isPublicRepository ? 200 : 404,
-      contentType: 'application/json',
-      body: isPublicRepository ? '{"private":false}' : '{"message":"Not Found"}',
-    })
+    if (succeed) {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 9999, owner: 'microsoft', name: 'TypeScript', status: 'pending' }),
+      })
+    } else {
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'repository_not_found' }),
+      })
+    }
   })
 }
 
 Given("che mi trovo sulla homepage dell'applicazione", async function (this: PlaywrightWorld) {
   await authenticateUser.call(this)
-  await mockRepositoryAvailability.call(this)
   await this.page.goto(this.baseURL)
 })
 
 When(
   "inserisco l'URL di un repository Git valido {string}",
   async function (this: PlaywrightWorld, repositoryUrl: string) {
+    await mockReposEndpoint.call(this, true)
     await this.page.getByRole('textbox', { name: 'URL repository Git' }).fill(repositoryUrl)
   },
 )
@@ -53,6 +60,7 @@ When(
 When(
   "inserisco l'URL di un repository Git non valido {string}",
   async function (this: PlaywrightWorld, repositoryUrl: string) {
+    await mockReposEndpoint.call(this, false)
     await this.page.getByRole('textbox', { name: 'URL repository Git' }).fill(repositoryUrl)
   },
 )
@@ -65,12 +73,9 @@ Then('visualizzo prima un messaggio di loading', async function (this: Playwrigh
   await expect(this.page.getByText('Loading...')).toBeVisible()
 })
 
-Then(
-  'poi visualizzo messaggio di conferma di {string}',
-  async function (this: PlaywrightWorld, message: string) {
-    await expect(this.page.getByText(message)).toBeVisible()
-  },
-)
+Then('vengo reindirizzato alla pagina della repository', async function (this: PlaywrightWorld) {
+  await expect(this.page).toHaveURL(/\/repos\/\d+/, { timeout: 10_000 })
+})
 
 Then(
   'visualizzo messaggio di errore {string}',
