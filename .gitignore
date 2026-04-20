@@ -1,1 +1,3 @@
 /app/.cursor/
+**/__pycache__/
+*.pyc
