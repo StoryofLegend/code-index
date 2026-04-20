@@ -6,3 +6,4 @@
 /rag/.env
 /.nodejs-binrag/.env
 /rag/chroma_db/
+rag/.env
