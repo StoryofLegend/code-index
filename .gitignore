@@ -1,3 +1,4 @@
 /app/.cursor/
 **/__pycache__/
 *.pyc
+/rag/tests/.tmp/

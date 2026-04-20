@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import logging
+from typing import Protocol
+
+from git.exc import GitCommandError
+
+from codeindex_rag.indexing.git_provider import GitProvider, GitPythonProvider
+from codeindex_rag.indexing.models import IndexingJob
+from codeindex_rag.indexing.summary_context import RepositorySummaryContextBuilder
+from codeindex_rag.indexing.summary_generation import (
+    LlamaIndexGroqSummaryGenerator,
+    SummaryGenerator,
+)
+from codeindex_rag.indexing.webhooks import HttpIndexingWebhookClient, IndexingWebhookClient
+
+logger = logging.getLogger(__name__)
+
+
+class IndexingPipeline(Protocol):
+    def run(self, job: IndexingJob) -> None:
+        """Execute the indexing workflow for a single job."""
+
+
+class RepositoryIndexingPipeline:
+    def __init__(
+        self,
+        git_provider: GitProvider | None = None,
+        webhook_client: IndexingWebhookClient | None = None,
+        summary_context_builder: RepositorySummaryContextBuilder | None = None,
+        summary_generator: SummaryGenerator | None = None,
+    ) -> None:
+        self._git_provider = git_provider or GitPythonProvider()
+        self._webhook_client = webhook_client or HttpIndexingWebhookClient()
+        self._summary_context_builder = summary_context_builder or RepositorySummaryContextBuilder()
+        self._summary_generator = summary_generator or LlamaIndexGroqSummaryGenerator()
+
+    def run(self, job: IndexingJob) -> None:
+        self._send_cloning_started(job)
+
+        try:
+            cloned_repository = self._git_provider.clone(job)
+        except Exception as error:
+            self._notify_error(job, self._describe_clone_failure(error))
+            raise
+
+        logger.info(
+            'Cloned repo %s at %s with %s candidate files into %s',
+            job.repo_id,
+            cloned_repository.commit_sha,
+            len(cloned_repository.indexable_files),
+            cloned_repository.repository_path,
+        )
+
+        try:
+            self._webhook_client.send_summarizing_started(job, cloned_repository.commit_sha)
+        except Exception as error:
+            self._notify_error(job, self._describe_indexing_failure(error))
+            raise
+
+        try:
+            summary_context = self._summary_context_builder.build(cloned_repository)
+            summary = self._summary_generator.generate(job, cloned_repository, summary_context)
+            self._webhook_client.send_embedding_started(job, summary)
+        except Exception as error:
+            self._notify_error(job, self._describe_summary_failure(error))
+            raise
+
+    def _send_cloning_started(self, job: IndexingJob) -> None:
+        try:
+            self._webhook_client.send_cloning_started(job)
+        except Exception as error:
+            self._notify_error(job, self._describe_indexing_failure(error))
+            raise
+
+    def _notify_error(self, job: IndexingJob, error_message: str) -> None:
+        try:
+            self._webhook_client.send_error(job, error_message)
+        except Exception:
+            logger.exception('Failed to send error webhook for job %s', job.job_id)
+
+    def _describe_clone_failure(self, error: Exception) -> str:
+        if isinstance(error, GitCommandError):
+            stderr = (error.stderr or '').strip()
+            if stderr:
+                return f'Clone failed: {stderr.splitlines()[-1].strip()}'
+
+        message = str(error).strip() or error.__class__.__name__
+        return f'Clone failed: {message}'
+
+    def _describe_indexing_failure(self, error: Exception) -> str:
+        message = str(error).strip() or error.__class__.__name__
+        return f'Indexing failed: {message}'
+
+    def _describe_summary_failure(self, error: Exception) -> str:
+        message = str(error).strip() or error.__class__.__name__
+        return f'Summary generation failed: {message}'
