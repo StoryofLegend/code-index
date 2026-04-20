@@ -66,12 +66,13 @@ class SuccessfulGitProvider:
 
     def clone(self, job: IndexingJob) -> ClonedRepository:
         self.calls.append(job)
+        repository_path = Path('/tmp/workspace/repo')
         return ClonedRepository(
             job_id=job.job_id,
             workspace_path=Path('/tmp/workspace'),
-            repository_path=Path('/tmp/workspace/repo'),
+            repository_path=repository_path,
             commit_sha='abc123def456',
-            indexable_files=(),
+            indexable_files=(repository_path / 'src' / 'index.ts',),
         )
 
 
@@ -123,22 +124,48 @@ class FailingSummaryGenerator:
         raise RuntimeError('groq timeout')
 
 
+class RecordingChunkingService:
+    def __init__(self) -> None:
+        self.calls: list[tuple[IndexingJob, ClonedRepository]] = []
+
+    def build_chunks(
+        self,
+        job: IndexingJob,
+        repository: ClonedRepository,
+    ) -> tuple[object, ...]:
+        self.calls.append((job, repository))
+        return ({'file_path': 'src/index.ts'},)
+
+
+class FailingChunkingService:
+    def build_chunks(
+        self,
+        job: IndexingJob,
+        repository: ClonedRepository,
+    ) -> tuple[object, ...]:
+        del job, repository
+        raise RuntimeError('semantic splitter failed')
+
+
 class RepositoryIndexingPipelineTests(unittest.TestCase):
     def test_run_sends_cloning_summarizing_and_embedding_with_summary(self) -> None:
         webhook_client = RecordingWebhookClient()
         git_provider = SuccessfulGitProvider()
         summary_generator = SuccessfulSummaryGenerator()
+        chunking_service = RecordingChunkingService()
         pipeline = RepositoryIndexingPipeline(
             git_provider=git_provider,
             webhook_client=webhook_client,
             summary_context_builder=StaticSummaryContextBuilder(),
             summary_generator=summary_generator,
+            chunking_service=chunking_service,
         )
 
         pipeline.run(self._build_job())
 
         self.assertEqual(len(git_provider.calls), 1)
         self.assertEqual(len(summary_generator.calls), 1)
+        self.assertEqual(len(chunking_service.calls), 1)
         self.assertEqual(
             webhook_client.events,
             [
@@ -160,6 +187,10 @@ class RepositoryIndexingPipelineTests(unittest.TestCase):
                 ),
             ],
         )
+
+        chunking_job, chunking_repository = chunking_service.calls[0]
+        self.assertEqual(chunking_job.repo_id, 'repo-99')
+        self.assertEqual(chunking_repository.commit_sha, 'abc123def456')
 
     def test_run_sends_error_webhook_when_clone_fails(self) -> None:
         webhook_client = RecordingWebhookClient()
@@ -201,6 +232,48 @@ class RepositoryIndexingPipelineTests(unittest.TestCase):
                     {
                         'repo_id': 'repo-99',
                         'error_message': 'Summary generation failed: groq timeout',
+                    },
+                ),
+            ],
+        )
+
+    def test_run_sends_error_webhook_when_chunking_fails(self) -> None:
+        webhook_client = RecordingWebhookClient()
+        pipeline = RepositoryIndexingPipeline(
+            git_provider=SuccessfulGitProvider(),
+            webhook_client=webhook_client,
+            summary_context_builder=StaticSummaryContextBuilder(),
+            summary_generator=SuccessfulSummaryGenerator(),
+            chunking_service=FailingChunkingService(),
+        )
+
+        with self.assertRaisesRegex(RuntimeError, 'semantic splitter failed'):
+            pipeline.run(self._build_job())
+
+        self.assertEqual(
+            webhook_client.events,
+            [
+                ('cloning', {'repo_id': 'repo-99'}),
+                ('summarizing', {'repo_id': 'repo-99', 'commit_id': 'abc123def456'}),
+                (
+                    'embedding',
+                    {
+                        'repo_id': 'repo-99',
+                        'summary': {
+                            'description': 'Repository di test',
+                            'languages': ['TypeScript'],
+                            'entryPoints': ['src/index.ts'],
+                            'keyDependencies': ['next'],
+                            'architecture': 'Architettura modulare',
+                            'folderStructure': 'src/ contiene il codice applicativo',
+                        },
+                    },
+                ),
+                (
+                    'error',
+                    {
+                        'repo_id': 'repo-99',
+                        'error_message': 'Chunking failed: semantic splitter failed',
                     },
                 ),
             ],
