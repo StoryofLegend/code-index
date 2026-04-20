@@ -14,7 +14,11 @@ class IndexingWebhookClient(Protocol):
     def send_summarizing_started(self, job: IndexingJob, commit_sha: str) -> None:
         """Notify Next.js that cloning finished and summarizing can begin."""
 
-    def send_embedding_started(self, job: IndexingJob, summary: RepositorySummary) -> None:
+    def send_embedding_started(
+        self,
+        job: IndexingJob,
+        summary: RepositorySummary,
+    ) -> None:
         """Notify Next.js that summary generation finished and embedding can begin."""
 
     def send_error(self, job: IndexingJob, error_message: str) -> None:
@@ -46,7 +50,11 @@ class HttpIndexingWebhookClient:
             },
         )
 
-    def send_embedding_started(self, job: IndexingJob, summary: RepositorySummary) -> None:
+    def send_embedding_started(
+        self,
+        job: IndexingJob,
+        summary: RepositorySummary,
+    ) -> None:
         self._post(
             job,
             {

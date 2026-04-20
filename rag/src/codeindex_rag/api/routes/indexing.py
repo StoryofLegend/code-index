@@ -29,7 +29,7 @@ def get_indexing_dispatcher() -> IndexingDispatcher:
     status_code=status.HTTP_202_ACCEPTED,
     response_model=IndexAcceptedResponse,
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+        status.HTTP_422_UNPROCESSABLE_ENTITY: {
             'model': ErrorResponse,
             'description': 'The provided git_url is not a valid Git repository URL.',
         }
@@ -42,7 +42,7 @@ def enqueue_indexing_job(
 ) -> IndexAcceptedResponse | JSONResponse:
     if not is_valid_git_repository_url(payload.git_url):
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content=ErrorResponse(error='invalid_git_url').model_dump(),
         )
 

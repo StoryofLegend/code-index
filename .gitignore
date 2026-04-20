@@ -3,3 +3,4 @@
 *.pyc
 /rag/tests/.tmp/
 /rag/.venv/
+/.nodejs-bin

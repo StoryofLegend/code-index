@@ -5,7 +5,6 @@ from typing import Protocol
 
 from git.exc import GitCommandError
 
-from codeindex_rag.indexing.chunking import ChunkingService, RepositoryChunkingService
 from codeindex_rag.indexing.git_provider import GitProvider, GitPythonProvider
 from codeindex_rag.indexing.models import IndexingJob
 from codeindex_rag.indexing.summary_context import RepositorySummaryContextBuilder
@@ -30,13 +29,11 @@ class RepositoryIndexingPipeline:
         webhook_client: IndexingWebhookClient | None = None,
         summary_context_builder: RepositorySummaryContextBuilder | None = None,
         summary_generator: SummaryGenerator | None = None,
-        chunking_service: ChunkingService | None = None,
     ) -> None:
         self._git_provider = git_provider or GitPythonProvider()
         self._webhook_client = webhook_client or HttpIndexingWebhookClient()
         self._summary_context_builder = summary_context_builder or RepositorySummaryContextBuilder()
         self._summary_generator = summary_generator or LlamaIndexGroqSummaryGenerator()
-        self._chunking_service = chunking_service or RepositoryChunkingService()
 
     def run(self, job: IndexingJob) -> None:
         self._send_cloning_started(job)
@@ -64,16 +61,10 @@ class RepositoryIndexingPipeline:
         try:
             summary_context = self._summary_context_builder.build(cloned_repository)
             summary = self._summary_generator.generate(job, cloned_repository, summary_context)
+            # Placeholder phase: frontend can reveal the summary while embedding is not implemented yet.
             self._webhook_client.send_embedding_started(job, summary)
         except Exception as error:
             self._notify_error(job, self._describe_summary_failure(error))
-            raise
-
-        try:
-            chunks = self._chunking_service.build_chunks(job, cloned_repository)
-            logger.info('Prepared %s chunks for repo %s', len(chunks), job.repo_id)
-        except Exception as error:
-            self._notify_error(job, self._describe_chunking_failure(error))
             raise
 
     def _send_cloning_started(self, job: IndexingJob) -> None:
@@ -105,7 +96,3 @@ class RepositoryIndexingPipeline:
     def _describe_summary_failure(self, error: Exception) -> str:
         message = str(error).strip() or error.__class__.__name__
         return f'Summary generation failed: {message}'
-
-    def _describe_chunking_failure(self, error: Exception) -> str:
-        message = str(error).strip() or error.__class__.__name__
-        return f'Chunking failed: {message}'
