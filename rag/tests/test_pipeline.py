@@ -63,6 +63,14 @@ class RecordingWebhookClient:
             )
         )
 
+    def send_embedding_progress(self, job: IndexingJob, progress: int) -> None: 
+        self.events.append(('embedding_progress', {'repo_id': job.repo_id, 'progress': progress}))
+
+    def send_ready(self, job: IndexingJob, chunk_count: int) -> None:  
+        self.events.append(('ready', {'repo_id': job.repo_id, 'chunk_count': chunk_count}))
+
+
+
 
 class SuccessfulGitProvider:
     def __init__(self) -> None:
@@ -144,8 +152,9 @@ class RepositoryIndexingPipelineTests(unittest.TestCase):
 
         self.assertEqual(len(git_provider.calls), 1)
         self.assertEqual(len(summary_generator.calls), 1)
+
         self.assertEqual(
-            webhook_client.events,
+            webhook_client.events[:3],
             [
                 ('cloning', {'repo_id': 'repo-99'}),
                 ('summarizing', {'repo_id': 'repo-99', 'commit_id': 'abc123def456'}),
@@ -165,6 +174,7 @@ class RepositoryIndexingPipelineTests(unittest.TestCase):
                 ),
             ],
         )
+
 
     def test_run_sends_error_webhook_when_clone_fails(self) -> None:
         webhook_client = RecordingWebhookClient()
@@ -218,4 +228,89 @@ class RepositoryIndexingPipelineTests(unittest.TestCase):
             git_url='https://github.com/openai/openai-python.git',
             webhook_url='https://app.example.com/api/internal/webhook',
             webhook_secret='test-secret',
+        )
+
+class SuccessfulChunkingService:
+    def build_chunks(self, job, repository):
+        from codeindex_rag.indexing.chunking import RepositoryChunk
+        return (
+            RepositoryChunk(
+                text="def foo(): pass",
+                repo_id=job.repo_id,
+                file_path="src/foo.py",
+                language="python",
+                chunk_type="function",
+                start_line=1,
+                end_line=1,
+            ),
+        )
+
+
+class SuccessfulEmbeddingService:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+
+    def embed_and_store(self, repo_id, chunks, progress_callback=None):
+        self.calls.append((repo_id, chunks))
+        if progress_callback:
+            progress_callback(50)
+            progress_callback(100)
+        return len(chunks)
+
+
+class FailingEmbeddingService:
+    def embed_and_store(self, repo_id, chunks, progress_callback=None):
+        raise RuntimeError("chroma unavailable")
+
+class FullPipelineTests(unittest.TestCase):
+    """Testa il flusso completo cloning→summary→chunking→embedding→ready."""
+
+    def test_run_sends_full_event_sequence_on_success(self) -> None:
+        webhook_client = RecordingWebhookClient()
+        embedding_service = SuccessfulEmbeddingService()
+
+        pipeline = RepositoryIndexingPipeline(
+            git_provider=SuccessfulGitProvider(),
+            webhook_client=webhook_client,
+            summary_context_builder=StaticSummaryContextBuilder(),
+            summary_generator=SuccessfulSummaryGenerator(),
+            chunking_service=SuccessfulChunkingService(),
+            embedding_service=embedding_service,
+        )
+        pipeline.run(self._build_job())
+
+        event_names = [e[0] for e in webhook_client.events]
+        self.assertEqual(
+            event_names,
+            ["cloning", "summarizing", "embedding", "embedding_progress", "embedding_progress", "ready"],
+        )
+        ready_event = webhook_client.events[-1]
+        self.assertEqual(ready_event[1]["chunk_count"], 1)
+
+    def test_run_sends_error_when_embedding_fails(self) -> None:
+        webhook_client = RecordingWebhookClient()
+
+        pipeline = RepositoryIndexingPipeline(
+            git_provider=SuccessfulGitProvider(),
+            webhook_client=webhook_client,
+            summary_context_builder=StaticSummaryContextBuilder(),
+            summary_generator=SuccessfulSummaryGenerator(),
+            chunking_service=SuccessfulChunkingService(),
+            embedding_service=FailingEmbeddingService(),
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "chroma unavailable"):
+            pipeline.run(self._build_job())
+
+        last_event = webhook_client.events[-1]
+        self.assertEqual(last_event[0], "error")
+        self.assertIn("Embedding failed", last_event[1]["error_message"])
+
+    def _build_job(self):
+        return IndexingJob(
+            job_id="job-99",
+            repo_id="repo-99",
+            git_url="https://github.com/openai/openai-python.git",
+            webhook_url="https://app.example.com/api/internal/webhook",
+            webhook_secret="test-secret",
         )

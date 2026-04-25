@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 from typing import Protocol
 
 import httpx
@@ -23,7 +24,12 @@ class IndexingWebhookClient(Protocol):
 
     def send_error(self, job: IndexingJob, error_message: str) -> None:
         """Notify Next.js that the indexing job failed."""
+    
+    def send_embedding_progress(self, job: IndexingJob, progress: int) -> None:
+        """Notify Next.js of embedding progress (0-100)."""
 
+    def send_ready(self, job: IndexingJob, chunk_count: int) -> None:
+        """Notify Next.js that the repository is fully indexed and ready."""
 
 class HttpIndexingWebhookClient:
     def __init__(self, timeout_seconds: float = 10.0) -> None:
@@ -84,3 +90,25 @@ class HttpIndexingWebhookClient:
             timeout=self._timeout_seconds,
         )
         response.raise_for_status()
+    
+    def send_embedding_progress(self, job: IndexingJob, progress: int) -> None:
+        self._post(
+            job,
+            {
+                "repo_id": job.repo_id,
+                "status": "embedding",
+                "progress": max(0, min(100, progress)),
+            },
+        )
+
+    def send_ready(self, job: IndexingJob, chunk_count: int) -> None:
+        self._post(
+            job,
+            {
+                "repo_id": job.repo_id,
+                "status": "ready",
+                "progress": 100,
+                "chunk_count": chunk_count,
+            },
+        )
+

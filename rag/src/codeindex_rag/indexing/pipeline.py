@@ -13,9 +13,12 @@ from codeindex_rag.indexing.summary_generation import (
     SummaryGenerator,
 )
 from codeindex_rag.indexing.webhooks import HttpIndexingWebhookClient, IndexingWebhookClient
+from codeindex_rag.indexing.chunking import RepositoryChunkingService, ChunkingService
+from codeindex_rag.indexing.embedding import ChromaEmbeddingService, EmbeddingService
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_EMBEDDING_PROGRESS_BATCH_WEBHOOK = 10
 
 class IndexingPipeline(Protocol):
     def run(self, job: IndexingJob) -> None:
@@ -29,11 +32,16 @@ class RepositoryIndexingPipeline:
         webhook_client: IndexingWebhookClient | None = None,
         summary_context_builder: RepositorySummaryContextBuilder | None = None,
         summary_generator: SummaryGenerator | None = None,
+        chunking_service: ChunkingService | None = None,
+        embedding_service: EmbeddingService | None = None,
+
     ) -> None:
         self._git_provider = git_provider or GitPythonProvider()
         self._webhook_client = webhook_client or HttpIndexingWebhookClient()
         self._summary_context_builder = summary_context_builder or RepositorySummaryContextBuilder()
         self._summary_generator = summary_generator or LlamaIndexGroqSummaryGenerator()
+        self._chunking_service = chunking_service or RepositoryChunkingService()
+        self._embedding_service = embedding_service or ChromaEmbeddingService()
 
     def run(self, job: IndexingJob) -> None:
         self._send_cloning_started(job)
@@ -62,10 +70,61 @@ class RepositoryIndexingPipeline:
             summary_context = self._summary_context_builder.build(cloned_repository)
             summary = self._summary_generator.generate(job, cloned_repository, summary_context)
             # Placeholder phase: frontend can reveal the summary while embedding is not implemented yet.
-            self._webhook_client.send_embedding_started(job, summary)
+            # self._webhook_client.send_embedding_started(job, summary)
         except Exception as error:
             self._notify_error(job, self._describe_summary_failure(error))
             raise
+
+        try:
+            chunks = self._chunking_service.build_chunks(job, cloned_repository)
+        except Exception as error:
+            self._notify_error(job, self._describe_chunking_failure(error))
+            raise
+        logger.info("Built %d chunks for repo %s", len(chunks), job.repo_id)
+        
+        try:
+            self._webhook_client.send_embedding_started(job, summary)
+        except Exception as error:
+            self._notify_error(job, self._describe_indexing_failure(error))
+            raise
+
+        last_reported_pct = -1
+
+        def _on_progress(pct: int) -> None:
+            nonlocal last_reported_pct
+            # Invia webhook solo ogni N punti percentuale per non saturare il bus
+            if pct - last_reported_pct >= DEFAULT_EMBEDDING_PROGRESS_BATCH_WEBHOOK:
+                try:
+                    self._webhook_client.send_embedding_progress(job, pct)
+                except Exception:
+                    logger.warning(
+                        "Failed to send embedding progress webhook for job %s at %d%%",
+                        job.job_id,
+                        pct,
+                    )
+                last_reported_pct = pct
+
+        try:
+            chunk_count = self._embedding_service.embed_and_store(
+                repo_id=job.repo_id,
+                chunks=chunks,
+                progress_callback=_on_progress,
+            )
+        except Exception as error:
+            self._notify_error(job, self._describe_embedding_failure(error))
+            raise
+        
+        try:
+            self._webhook_client.send_ready(job, chunk_count)
+        except Exception as error:
+            self._notify_error(job, self._describe_indexing_failure(error))
+            raise
+
+        logger.info(
+            "Indexing complete for repo %s: %d chunks stored",
+            job.repo_id,
+            chunk_count,
+        )
 
     def _send_cloning_started(self, job: IndexingJob) -> None:
         try:
@@ -96,3 +155,11 @@ class RepositoryIndexingPipeline:
     def _describe_summary_failure(self, error: Exception) -> str:
         message = str(error).strip() or error.__class__.__name__
         return f'Summary generation failed: {message}'
+    
+    def _describe_chunking_failure(self, error: Exception) -> str:
+        message = str(error).strip() or error.__class__.__name__
+        return f"Chunking failed: {message}"
+
+    def _describe_embedding_failure(self, error: Exception) -> str:
+        message = str(error).strip() or error.__class__.__name__
+        return f"Embedding failed: {message}"
