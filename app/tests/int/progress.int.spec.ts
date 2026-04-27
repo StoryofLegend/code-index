@@ -101,6 +101,7 @@ describe('GET /api/repos/[id]/progress (SSE)', () => {
       const event = await readFirstSseEvent(res)
 
       expect(event.status).toBe('embedding')
+      expect(event.progress).toBe(50)
       expect(event.summary).toEqual(TEST_SUMMARY)
     } finally {
       await payload.delete({ collection: 'repositories', id: repo.id, overrideAccess: true })
@@ -200,6 +201,7 @@ describe('GET /api/repos/[id]/progress (SSE)', () => {
       const event = await readFirstSseEvent(res)
 
       expect(event.status).toBe('cloning')
+      expect(event.progress).toBe(0)
       expect(event.summary).toBeUndefined()
       expect(event.errorMessage).toBeUndefined()
     } finally {

@@ -41,6 +41,7 @@ export default async function RepoDetailPage({ params }: Props) {
         repoId={id}
         initialStatus={repo.status}
         initialSummary={summary}
+        initialProgress={repo.progress ?? 0}
       />
     </div>
   )

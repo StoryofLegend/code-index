@@ -9,9 +9,10 @@ type RepoLayoutProps = {
   repoId: string
   initialStatus: RepoStatus
   initialSummary: RepoSummaryData | null
+  initialProgress?: number
 }
 
-export default function RepoLayout({ repoId, initialStatus, initialSummary }: RepoLayoutProps) {
+export default function RepoLayout({ repoId, initialStatus, initialSummary, initialProgress }: RepoLayoutProps) {
   const [summary, setSummary] = useState<RepoSummaryData | null>(initialSummary)
 
   return (
@@ -26,6 +27,7 @@ export default function RepoLayout({ repoId, initialStatus, initialSummary }: Re
           repoId={repoId}
           initialStatus={initialStatus}
           initialSummary={initialSummary}
+          initialProgress={initialProgress}
           onSummaryReceived={setSummary}
         />
       </section>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Alert, AlertDescription } from '@/components/ui'
+import { Alert, AlertDescription, Progress } from '@/components/ui'
 import type { RepoStatus } from '@/types/repos'
 import type { RepoSummaryData } from './repo-summary'
 
@@ -54,19 +54,26 @@ type SseEvent = {
 type ProgressStepperProps = {
   repoId: string
   initialStatus: RepoStatus
+  initialProgress?: number
   initialSummary?: RepoSummaryData | null
   onSummaryReceived?: (summary: RepoSummaryData) => void
 }
 
 const TERMINAL_STATUSES = new Set<RepoStatus>(['ready', 'error'])
 
+function clampProgress(value: number): number {
+  return Math.min(100, Math.max(0, value))
+}
+
 export default function ProgressStepper({
   repoId,
   initialStatus,
+  initialProgress = 0,
   initialSummary,
   onSummaryReceived,
 }: ProgressStepperProps) {
   const [status, setStatus] = useState<RepoStatus>(initialStatus)
+  const [embeddingProgress, setEmbeddingProgress] = useState<number>(clampProgress(initialProgress))
   const [errorMessage, setErrorMessage] = useState<string>('')
   const [visible, setVisible] = useState(!TERMINAL_STATUSES.has(initialStatus))
 
@@ -85,6 +92,10 @@ export default function ProgressStepper({
       const data = JSON.parse(e.data as string) as SseEvent
 
       setStatus(data.status)
+
+      if (typeof data.progress === 'number') {
+        setEmbeddingProgress(clampProgress(data.progress))
+      }
 
       if (data.summary && onSummaryReceived) {
         onSummaryReceived(data.summary)
@@ -126,18 +137,31 @@ export default function ProgressStepper({
       <ol className="space-y-3">
         {STEPS.map((stepKey) => {
           const state = stepStateFromStatus(status, stepKey)
+          const showEmbeddingProgress = stepKey === 'embedding' && state === 'active'
           return (
-            <li key={stepKey} className="flex items-center gap-3">
-              <StepIcon state={state} />
-              <span
-                className={cn('text-sm', {
-                  'font-medium text-slate-900': state === 'active',
-                  'text-slate-500': state === 'waiting',
-                  'text-slate-700': state === 'done',
-                })}
-              >
-                {STEP_LABELS[stepKey]}
-              </span>
+            <li key={stepKey} className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-3">
+                <StepIcon state={state} />
+                <span
+                  className={cn('text-sm', {
+                    'font-medium text-slate-900': state === 'active',
+                    'text-slate-500': state === 'waiting',
+                    'text-slate-700': state === 'done',
+                  })}
+                >
+                  {STEP_LABELS[stepKey]}
+                </span>
+                {showEmbeddingProgress && (
+                  <span className="ml-auto text-xs text-blue-500">{embeddingProgress}%</span>
+                )}
+              </div>
+              {showEmbeddingProgress && (
+                <Progress
+                  value={embeddingProgress}
+                  className="ml-8 h-1.5 bg-slate-100 [&>div]:bg-blue-500"
+                  aria-label="Avanzamento vettorializzazione"
+                />
+              )}
             </li>
           )
         })}
