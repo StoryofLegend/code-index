@@ -59,7 +59,7 @@ type ProgressStepperProps = {
   onSummaryReceived?: (summary: RepoSummaryData) => void
 }
 
-const TERMINAL_STATUSES = new Set<RepoStatus>(['ready', 'error'])
+const TERMINAL_STATUSES = new Set<RepoStatus>(['ready'])
 
 function clampProgress(value: number): number {
   return Math.min(100, Math.max(0, value))
