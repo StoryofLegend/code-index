@@ -2,16 +2,15 @@ import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 
+import { getIndexLeaseMs } from '@/lib/server/indexingRun'
 import { parseWebhookBody } from '@/types/api'
 
 export async function POST(request: Request): Promise<Response> {
-  // 1. Authenticate via shared secret
   const secret = request.headers.get('x-webhook-secret')
   if (!process.env.WEBHOOK_SECRET || secret !== process.env.WEBHOOK_SECRET) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
-  // 2. Parse body
   let rawBody: unknown
   try {
     rawBody = await request.json()
@@ -24,10 +23,42 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'missing_fields' }, { status: 400 })
   }
 
-  // 3. Build update payload
+  const payload = await getPayload({ config })
+
+  const existing = (await payload.findByID({
+    collection: 'repositories',
+    id: body.repo_id,
+    depth: 0,
+    overrideAccess: true,
+  })) as {
+    id: number
+    indexRunId?: string | null
+  }
+
+  const docRunId = existing.indexRunId
+  if (docRunId) {
+    if (!body.index_run_id || body.index_run_id !== docRunId) {
+      return NextResponse.json({ ok: true, ignored: true })
+    }
+  }
+
+  const isTerminal = body.status === 'ready' || body.status === 'error'
+  const now = new Date()
+  const leaseMs = getIndexLeaseMs()
+
   const updateData: Record<string, unknown> = {
     status: body.status,
     progress: body.progress ?? 0,
+  }
+
+  if (isTerminal) {
+    updateData.indexRunId = null
+    updateData.indexStartedAt = null
+    updateData.indexLeaseUntil = null
+    updateData.lastIndexHeartbeatAt = now.toISOString()
+  } else {
+    updateData.lastIndexHeartbeatAt = now.toISOString()
+    updateData.indexLeaseUntil = new Date(now.getTime() + leaseMs).toISOString()
   }
 
   if (body.status === 'summarizing' && body.commit_id) {
@@ -41,9 +72,6 @@ export async function POST(request: Request): Promise<Response> {
   if (body.status === 'error' && body.error_message) {
     updateData.errorMessage = body.error_message
   }
-
-  // 4. Update repository document
-  const payload = await getPayload({ config })
 
   await payload.update({
     collection: 'repositories',

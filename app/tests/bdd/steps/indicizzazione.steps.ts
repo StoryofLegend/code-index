@@ -49,8 +49,12 @@ async function createAndNavigateToRepo(world: PlaywrightWorld): Promise<string> 
   // If real GitHub check fails in CI, fall back to direct repo creation
   let repoId: string
   if (repoRes.ok()) {
-    const body = (await repoRes.json()) as { id: number }
+    const body = (await repoRes.json()) as { id: number; indexRunId?: string }
     repoId = String(body.id)
+    if (body.indexRunId) {
+      ;(world as PlaywrightWorld & { repoId?: string; indexRunId?: string }).indexRunId =
+        body.indexRunId
+    }
   } else {
     // Create repo directly via Payload REST API (admin)
     const adminCreateRes = await world.context.request.post(`${world.baseURL}/api/repositories`, {
@@ -81,9 +85,14 @@ async function sendWebhook(
   repoId: string,
   data: Record<string, unknown>,
 ): Promise<void> {
+  const w = world as PlaywrightWorld & { indexRunId?: string }
+  const payload: Record<string, unknown> = { repo_id: repoId, ...data }
+  if (w.indexRunId) {
+    payload.index_run_id = w.indexRunId
+  }
   await world.context.request.post(`${world.baseURL}/api/internal/webhook`, {
     headers: { 'x-webhook-secret': WEBHOOK_SECRET },
-    data: { repo_id: repoId, ...data },
+    data: payload,
   })
 }
 

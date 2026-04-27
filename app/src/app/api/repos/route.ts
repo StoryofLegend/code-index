@@ -2,34 +2,121 @@ import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import config from '@payload-config'
 
+import {
+  isIndexingInProgress,
+  isRunStale,
+  newRunState,
+} from '@/lib/server/indexingRun'
 import { getAuthSession } from '@/lib/server/auth-session'
+import type { Repository } from '@/payload-types'
 import { parseGitUrl, isPublicGitRepository } from '@/utils/gitValidation'
 import type { IndexJobPayload } from '@/types/api'
-
 
 function getOrigin(request: Request): string {
   const { protocol, host } = new URL(request.url)
   return `${protocol}//${host}`
 }
 
-function resolveUserIds(raw: unknown[]): number[] {
-  return raw.map((u) => (typeof u === 'number' ? u : (u as { id: number }).id))
+function resolveUserIds(users: Repository['users']): number[] {
+  if (!users || !Array.isArray(users)) {
+    return []
+  }
+  return users.flatMap((u) => {
+    if (typeof u === 'number') return [u]
+    if (u && typeof u === 'object' && 'id' in u && typeof u.id === 'number') return [u.id]
+    return []
+  })
 }
 
-function fireIndexJob(_origin: string, jobPayload: IndexJobPayload): void {
+function fireIndexJob(jobPayload: IndexJobPayload): void {
   const ragUrl = process.env.RAG_SERVICE_URL
-  if (!ragUrl) return
+  if (!ragUrl) {
+    console.warn('[RAG] Skipping /index call: RAG_SERVICE_URL is not configured.')
+    return
+  }
 
-  fetch(`${ragUrl}/index`, {
+  const target = `${ragUrl}/index`
+  console.info('[RAG] Enqueue indexing job', {
+    repo_id: jobPayload.repo_id,
+    git_url: jobPayload.git_url,
+    index_run_id: jobPayload.index_run_id,
+    target,
+  })
+
+  fetch(target, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(jobPayload),
-  }).catch((err: unknown) => console.error('[RAG] /index call failed:', err))
+  })
+    .then((res) => {
+      if (!res.ok) {
+        console.error('[RAG] /index returned non-OK status:', res.status)
+        return
+      }
+      console.info('[RAG] /index accepted job:', res.status)
+    })
+    .catch((err: unknown) => console.error('[RAG] /index call failed:', err))
 }
 
+type RepoResponse = {
+  id: number
+  owner: string
+  name: string
+  status: Repository['status']
+  indexRunId?: string
+}
+
+function buildIndexPayload(
+  origin: string,
+  repoId: number,
+  gitUrl: string,
+  indexRunId: string,
+): IndexJobPayload {
+  return {
+    repo_id: repoId,
+    git_url: gitUrl,
+    webhook_url: `${origin}/api/internal/webhook`,
+    webhook_secret: process.env.WEBHOOK_SECRET ?? '',
+    index_run_id: indexRunId,
+  }
+}
+
+function toRepoResponse(repo: Repository, fallbackRunId?: string): RepoResponse {
+  return {
+    id: repo.id,
+    owner: repo.owner,
+    name: repo.name,
+    status: repo.status,
+    ...(repo.indexRunId ? { indexRunId: repo.indexRunId } : {}),
+    ...(!repo.indexRunId && fallbackRunId ? { indexRunId: fallbackRunId } : {}),
+  }
+}
+
+async function attachUserAndReloadRepo(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  repo: Repository,
+  userId: number,
+): Promise<Repository> {
+  const userIds = resolveUserIds(repo.users)
+
+  if (!userIds.includes(userId)) {
+    await payload.update({
+      collection: 'repositories',
+      id: repo.id,
+      data: { users: [...userIds, userId] },
+      overrideAccess: true,
+    })
+  }
+
+  return payload.findByID({
+    collection: 'repositories',
+    id: repo.id,
+    depth: 0,
+    overrideAccess: true,
+  })
+}
 
 export async function POST(request: Request): Promise<Response> {
-  // 1. Auth
   const session = await getAuthSession()
   if (!session.isAuthenticated || !session.userId) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -40,7 +127,6 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
-  // 2. Parse & validate body
   let rawBody: unknown
   try {
     rawBody = await request.json()
@@ -63,8 +149,9 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'repository_not_found' }, { status: 400 })
   }
 
-  // 3. Deduplication
   const payload = await getPayload({ config })
+  const origin = getOrigin(request)
+  const now = new Date()
 
   const existing = await payload.find({
     collection: 'repositories',
@@ -77,25 +164,57 @@ export async function POST(request: Request): Promise<Response> {
   })
 
   if (existing.docs.length > 0) {
-    const repo = existing.docs[0]
-    const userIds = resolveUserIds((repo.users ?? []) as unknown[])
+    const repo = await attachUserAndReloadRepo(payload, existing.docs[0] as Repository, userId)
 
-    if (!userIds.includes(userId)) {
+    if (repo.status === 'ready') {
+      return NextResponse.json(toRepoResponse(repo), { status: 200 })
+    }
+
+    const inProgress = isIndexingInProgress(repo.status)
+    const stale = isRunStale(
+      {
+        status: repo.status,
+        indexRunId: repo.indexRunId,
+        indexStartedAt: repo.indexStartedAt,
+        indexLeaseUntil: repo.indexLeaseUntil,
+      },
+      now,
+    )
+
+    if (inProgress && !stale) {
+      return NextResponse.json(toRepoResponse(repo), { status: 200 })
+    }
+
+    const shouldStartOrRestart = (inProgress && stale) || repo.status === 'error'
+    if (shouldStartOrRestart) {
+      const nextAttempt = (repo.indexAttempts ?? 0) + 1
+      const run = newRunState(nextAttempt)
       await payload.update({
         collection: 'repositories',
         id: repo.id,
-        data: { users: [...userIds, userId] },
+        data: {
+          status: 'pending',
+          progress: 0,
+          errorMessage: null,
+          ...run,
+        },
         overrideAccess: true,
       })
-    }
 
-    return NextResponse.json(
-      { id: repo.id, owner: repo.owner, name: repo.name, status: repo.status },
-      { status: 200 },
-    )
+      fireIndexJob(buildIndexPayload(origin, repo.id, url, run.indexRunId))
+
+      const updated = await payload.findByID({
+        collection: 'repositories',
+        id: repo.id,
+        depth: 0,
+        overrideAccess: true,
+      })
+
+      return NextResponse.json(toRepoResponse(updated, run.indexRunId), { status: 200 })
+    }
   }
 
-  // 4. Create new repo & start indexing
+  const run = newRunState(1)
   const newRepo = await payload.create({
     collection: 'repositories',
     data: {
@@ -106,19 +225,12 @@ export async function POST(request: Request): Promise<Response> {
       progress: 0,
       createdBy: userId,
       users: [userId],
+      ...run,
     },
     overrideAccess: true,
   })
 
-  fireIndexJob(getOrigin(request), {
-    repo_id: newRepo.id,
-    git_url: url,
-    webhook_url: `${getOrigin(request)}/api/internal/webhook`,
-    webhook_secret: process.env.WEBHOOK_SECRET ?? '',
-  })
+  fireIndexJob(buildIndexPayload(origin, newRepo.id, url, run.indexRunId))
 
-  return NextResponse.json(
-    { id: newRepo.id, owner: newRepo.owner, name: newRepo.name, status: newRepo.status },
-    { status: 201 },
-  )
+  return NextResponse.json(toRepoResponse(newRepo, run.indexRunId), { status: 201 })
 }

@@ -68,7 +68,24 @@ class IndexEndpointTests(unittest.TestCase):
             'https://app.example.com/api/internal/webhook',
         )
         self.assertEqual(dispatched_job.webhook_secret, 'super-secret')
+        self.assertIsNone(dispatched_job.index_run_id)
         self.assertEqual(self.dispatcher.executed_job_ids, [body['job_id']])
+
+    def test_passes_index_run_id_when_provided(self) -> None:
+        response = self.client.post(
+            '/index',
+            json={
+                'repo_id': 123,
+                'git_url': 'https://github.com/openai/openai-python.git',
+                'webhook_url': 'https://app.example.com/api/internal/webhook',
+                'webhook_secret': 'super-secret',
+                'index_run_id': 'run-uuid-1',
+            },
+        )
+
+        self.assertEqual(response.status_code, 202)
+        dispatched_job = self.dispatcher.dispatched_jobs[-1]
+        self.assertEqual(dispatched_job.index_run_id, 'run-uuid-1')
 
     def test_returns_422_when_git_url_is_not_a_supported_git_repository(self) -> None:
         response = self.client.post(

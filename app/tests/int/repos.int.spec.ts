@@ -45,6 +45,8 @@ let user2Id: number
 const user1Email = `repos-int-user1-${Date.now()}@example.com`
 const user2Email = `repos-int-user2-${Date.now()}@example.com`
 const createdRepoIds: number[] = []
+const originalRagServiceUrl = process.env.RAG_SERVICE_URL
+const fetchMock = vi.fn()
 
 beforeAll(async () => {
   const payloadConfig = await config
@@ -69,6 +71,10 @@ beforeEach(() => {
     email: user1Email,
   })
   vi.mocked(isPublicGitRepository).mockResolvedValue(true)
+  process.env.RAG_SERVICE_URL = 'http://localhost:8000'
+  fetchMock.mockClear()
+  fetchMock.mockResolvedValue(new Response(null, { status: 202 }))
+  vi.stubGlobal('fetch', fetchMock)
 })
 
 afterEach(async () => {
@@ -80,11 +86,13 @@ afterEach(async () => {
       // Già eliminata dal test stesso (es. test DELETE)
     }
   }
+  vi.unstubAllGlobals()
 })
 
 afterAll(async () => {
   await payload.delete({ collection: 'users', where: { email: { equals: user1Email } } })
   await payload.delete({ collection: 'users', where: { email: { equals: user2Email } } })
+  process.env.RAG_SERVICE_URL = originalRagServiceUrl
 })
 
 // ─── POST /api/repos ──────────────────────────────────────────────────────────
@@ -136,6 +144,12 @@ describe('POST /api/repos', () => {
     expect(repo.status).toBe('pending')
     expect(repo.users).toContain(user1Id)
     expect(repo.createdBy).toBe(user1Id)
+    expect((repo as { indexRunId?: string }).indexRunId).toBeDefined()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:8000/index',
+      expect.objectContaining({ method: 'POST' }),
+    )
   })
 
   it('ritorna 200 se la repo esiste già, aggiunge l\'utente a users una sola volta', async () => {
@@ -146,6 +160,7 @@ describe('POST /api/repos', () => {
     createdRepoIds.push(body1.id)
 
     // Seconda chiamata: stessa repo, stesso utente
+    fetchMock.mockClear()
     const res2 = await POST(makePostRequest(TEST_URL))
     expect(res2.status).toBe(200)
 
@@ -158,6 +173,7 @@ describe('POST /api/repos', () => {
     })
     const userIds = (repo.users as number[])
     expect(userIds.filter((id) => id === user1Id)).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(0)
   })
 
   it('ritorna 200 e aggiunge l\'utente alla repo esistente di un altro utente', async () => {
@@ -173,6 +189,7 @@ describe('POST /api/repos', () => {
       userId: String(user2Id),
       email: user2Email,
     })
+    fetchMock.mockClear()
     const res2 = await POST(makePostRequest(TEST_URL))
     expect(res2.status).toBe(200)
 
@@ -185,6 +202,88 @@ describe('POST /api/repos', () => {
     })
     expect(repo.users).toContain(user1Id)
     expect(repo.users).toContain(user2Id)
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+  })
+
+  it('non rilancia indexing quando un secondo utente richiede la stessa repo ancora in indicizzazione', async () => {
+    const res1 = await POST(makePostRequest(TEST_URL))
+    expect(res1.status).toBe(201)
+    const body1 = (await res1.json()) as { id: number }
+    createdRepoIds.push(body1.id)
+
+    fetchMock.mockClear()
+    vi.mocked(getAuthSession).mockResolvedValueOnce({
+      isAuthenticated: true,
+      userId: String(user2Id),
+      email: user2Email,
+    })
+    const res2 = await POST(makePostRequest(TEST_URL))
+    expect(res2.status).toBe(200)
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+  })
+
+  it('rilancia indexing quando la run precedente è stale (lease / max duration)', async () => {
+    const res1 = await POST(makePostRequest(TEST_URL))
+    expect(res1.status).toBe(201)
+    const body1 = (await res1.json()) as { id: number; indexRunId: string }
+    createdRepoIds.push(body1.id)
+    expect(body1.indexRunId).toBeDefined()
+
+    await payload.update({
+      collection: 'repositories',
+      id: body1.id,
+      data: {
+        indexStartedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+        indexLeaseUntil: new Date(Date.now() - 1000).toISOString(),
+      },
+      overrideAccess: true,
+    })
+
+    fetchMock.mockClear()
+    const res2 = await POST(makePostRequest(TEST_URL))
+    expect(res2.status).toBe(200)
+    const body2 = (await res2.json()) as { indexRunId?: string }
+    expect(body2.indexRunId).toBeDefined()
+    expect(body2.indexRunId).not.toBe(body1.indexRunId)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('non rilancia indexing per repo esistente ready anche con utente diverso', async () => {
+    const repo = await payload.create({
+      collection: 'repositories',
+      data: {
+        githubUrl: TEST_URL,
+        owner: TEST_OWNER,
+        name: TEST_NAME,
+        status: 'ready',
+        progress: 100,
+        users: [user1Id],
+        createdBy: user1Id,
+      },
+      overrideAccess: true,
+    })
+    createdRepoIds.push(repo.id)
+
+    vi.mocked(getAuthSession).mockResolvedValueOnce({
+      isAuthenticated: true,
+      userId: String(user2Id),
+      email: user2Email,
+    })
+
+    const res = await POST(makePostRequest(TEST_URL))
+    expect(res.status).toBe(200)
+
+    const updated = await payload.findByID({
+      collection: 'repositories',
+      id: repo.id,
+      depth: 0,
+      overrideAccess: true,
+    })
+
+    expect(updated.status).toBe('ready')
+    expect(updated.users).toContain(user1Id)
+    expect(updated.users).toContain(user2Id)
+    expect(fetchMock).toHaveBeenCalledTimes(0)
   })
 })
 

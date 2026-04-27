@@ -14,6 +14,7 @@ class IndexRequest(BaseModel):
     git_url: str = Field(min_length=1)
     webhook_url: HttpUrl
     webhook_secret: str = Field(min_length=1)
+    index_run_id: str | None = None
 
 
 class IndexAcceptedResponse(BaseModel):
@@ -85,15 +86,18 @@ class IndexingJob:
     git_url: str
     webhook_url: str
     webhook_secret: str
+    index_run_id: str | None = None
 
     @classmethod
     def from_request(cls, request: IndexRequest, job_id: str) -> 'IndexingJob':
+        run_id = (request.index_run_id or '').strip() or None
         return cls(
             job_id=job_id,
             repo_id=str(request.repo_id),
             git_url=request.git_url.strip(),
             webhook_url=str(request.webhook_url),
             webhook_secret=request.webhook_secret,
+            index_run_id=run_id,
         )
 
 

@@ -46,11 +46,12 @@ Content-Type: application/json
   "id": "payload_repo_id",
   "owner": "owner",
   "name": "repo-name",
-  "status": "pending"
+  "status": "pending",
+  "indexRunId": "uuid-run-attiva"
 }
 ```
 
-**Response — 200 OK** (repo già `ready`, utente aggiunto a `users`)
+**Response — 200 OK** (repo già esistente)
 
 ```json
 {
@@ -60,6 +61,8 @@ Content-Type: application/json
   "status": "ready"
 }
 ```
+
+Quando c’è una run di indicizzazione attiva, la risposta può includere `indexRunId` (stesso significato del 201).
 
 **Response — 400 Bad Request** (URL non valido o repository non pubblica)
 
@@ -72,6 +75,11 @@ Content-Type: application/json
 **Note**
 - Il redirect alla pagina `/repos/[id]` avviene lato client in base allo `status` ricevuto.
 - La validazione dell'URL e la verifica di accessibilità pubblica avvengono prima di scrivere su Payload (vedi `gitValidation.ts`).
+- In caso di repo già esistente, Next.js aggiunge sempre l'utente corrente a `users` se non presente.
+- In caso di repo già esistente con `status = ready`, Next.js non rilancia l'indicizzazione.
+- Se la repo non è `ready` ma c’è ancora una run **valida** (entro lease e `INDEX_MAX_DURATION_MS`, con heartbeat sui webhook), un altro utente che sottomette lo stesso URL **si aggancia** alla stessa run: nessun reset e nessun nuovo `POST /index`.
+- Se la run è **stale** (lease scaduta o superato il tempo massimo) o `status` è `error`, Next.js avvia una nuova run (`pending`, nuovo `indexRunId`) e rilancia `POST /index`.
+- `INDEX_MAX_DURATION_MS` (default 30 minuti) e `INDEX_LEASE_MS` (default 2 minuti, rinnovato a ogni webhook) configurano rispettivamente il limite per run bloccate e l’orizzonte di lease.
 
 ---
 
@@ -171,9 +179,12 @@ Content-Type: application/json
   "repo_id": "payload_repo_id",
   "git_url": "https://github.com/owner/repo-name",
   "webhook_url": "https://<nextjs-host>/api/internal/webhook",
-  "webhook_secret": "<shared_secret>"
+  "webhook_secret": "<shared_secret>",
+  "index_run_id": "uuid-allineato-a-repositories.indexRunId"
 }
 ```
+
+`index_run_id` è l’id della run lato app (stesso valore del campo `indexRunId` su Payload); il RAG lo ripete in ogni webhook per correlazione.
 
 **Response — 202 Accepted**
 
@@ -193,7 +204,7 @@ Content-Type: application/json
 
 **Note**
 - `webhook_secret` è una stringa condivisa (variabile d'ambiente) usata dal RAG service per firmare le chiamate webhook e da Next.js per verificarle.
-- Next.js non aspetta il completamento: aggiorna subito lo stato della repo su Payload a `cloning`.
+- La transizione a `cloning` avviene quando il RAG notifica l’inizio lavori tramite webhook.
 
 ---
 
@@ -257,13 +268,18 @@ X-Webhook-Secret: <shared_secret>
 
 **Payload base** (tutte le fasi)
 
+`index_run_id` deve corrispondere a `repositories.indexRunId` se il campo è valorizzato; in caso contrario l’update viene ignorato (risposta `200` con `{ "ok": true, "ignored": true }`).
+
 ```json
 {
   "repo_id": "payload_repo_id",
+  "index_run_id": "uuid-stesso-di-index",
   "status": "cloning | summarizing | embedding | ready | error",
   "progress": 0
 }
 ```
+
+Se il documento **non** ha `indexRunId` (dati pre-migrazione), le notifiche senza `index_run_id` vengono ancora applicate.
 
 **Campi aggiuntivi per fase `summarizing`**
 
@@ -325,6 +341,8 @@ Gli aggiornamenti successivi durante la fase di embedding non includono `summary
 { "ok": true }
 ```
 
+Se `index_run_id` non è valido per la run corrente, il corpo è `{ "ok": true, "ignored": true }` e lo stato in Payload resta invariato.
+
 **Response — 401 Unauthorized** (secret mancante o errato)
 
 ```json
@@ -332,6 +350,7 @@ Gli aggiornamenti successivi durante la fase di embedding non includono `summary
 ```
 
 **Note**
+- Agli eventi non terminali, Next.js aggiorna `lastIndexHeartbeatAt` e ricalcola `indexLeaseUntil` (now + `INDEX_LEASE_MS`). Su `ready` o `error` azzera i campi di run attiva (`indexRunId`, `indexStartedAt`, `indexLeaseUntil`).
 - Il `summary` viene inviato nella fase `summarizing` così che il resoconto sia visibile all'utente prima del completamento degli embedding (reveal progressivo).
 - `progress` è rilevante solo durante la fase `embedding` (0–100); nelle altre fasi vale `0`.
 - Next.js valida `X-Webhook-Secret` prima di applicare qualsiasi aggiornamento.

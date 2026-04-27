@@ -83,9 +83,12 @@ class HttpIndexingWebhookClient:
         )
 
     def _post(self, job: IndexingJob, payload: dict[str, object]) -> None:
+        body: dict[str, object] = dict(payload)
+        if job.index_run_id:
+            body['index_run_id'] = job.index_run_id
         response = httpx.post(
             job.webhook_url,
-            json=payload,
+            json=body,
             headers={'X-Webhook-Secret': job.webhook_secret},
             timeout=self._timeout_seconds,
         )

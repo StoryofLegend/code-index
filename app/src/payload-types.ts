@@ -185,6 +185,14 @@ export interface Repository {
     | boolean
     | null;
   errorMessage?: string | null;
+  /**
+   * Id della run di indicizzazione attiva (correlazione con RAG / webhook)
+   */
+  indexRunId?: string | null;
+  indexStartedAt?: string | null;
+  indexLeaseUntil?: string | null;
+  lastIndexHeartbeatAt?: string | null;
+  indexAttempts?: number | null;
   createdBy?: (number | null) | User;
   users?: (number | User)[] | null;
   updatedAt: string;
@@ -321,6 +329,11 @@ export interface RepositoriesSelect<T extends boolean = true> {
   progress?: T;
   summary?: T;
   errorMessage?: T;
+  indexRunId?: T;
+  indexStartedAt?: T;
+  indexLeaseUntil?: T;
+  lastIndexHeartbeatAt?: T;
+  indexAttempts?: T;
   createdBy?: T;
   users?: T;
   updatedAt?: T;

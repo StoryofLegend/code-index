@@ -59,6 +59,28 @@ export const Repositories: CollectionConfig = {
       type: 'text',
     },
     {
+      name: 'indexRunId',
+      type: 'text',
+      admin: { description: 'Id della run di indicizzazione attiva (correlazione con RAG / webhook)' },
+    },
+    {
+      name: 'indexStartedAt',
+      type: 'date',
+    },
+    {
+      name: 'indexLeaseUntil',
+      type: 'date',
+    },
+    {
+      name: 'lastIndexHeartbeatAt',
+      type: 'date',
+    },
+    {
+      name: 'indexAttempts',
+      type: 'number',
+      defaultValue: 0,
+    },
+    {
       name: 'createdBy',
       type: 'relationship',
       relationTo: 'users',

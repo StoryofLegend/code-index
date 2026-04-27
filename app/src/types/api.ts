@@ -9,6 +9,7 @@ export type WebhookBody = {
   commit_id?: string
   summary?: Record<string, unknown>
   error_message?: string
+  index_run_id?: string
 }
 
 export function parseWebhookBody(body: unknown): WebhookBody | null {
@@ -29,6 +30,7 @@ export function parseWebhookBody(body: unknown): WebhookBody | null {
         ? (b.summary as Record<string, unknown>)
         : undefined,
     error_message: typeof b.error_message === 'string' ? b.error_message : undefined,
+    index_run_id: typeof b.index_run_id === 'string' && b.index_run_id.length > 0 ? b.index_run_id : undefined,
   }
 }
 
@@ -41,4 +43,5 @@ export type IndexJobPayload = {
   git_url: string
   webhook_url: string
   webhook_secret: string
+  index_run_id: string
 }

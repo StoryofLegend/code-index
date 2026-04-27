@@ -15,7 +15,9 @@ Schermata minimalista. L'unica azione disponibile è incollare un URL GitHub e a
 All'invio, il sistema controlla se la repository esiste già nel database (deduplication per `owner` + `name` estratti dall'URL):
 
 - **Repo trovata con stato `ready`:** l'utente corrente viene aggiunto al campo `users` della repo (se non già presente) e viene reindirizzato direttamente alla pagina senza re-indicizzare.
-- **Repo non trovata:** viene creato un nuovo documento su Payload con l'utente corrente in `createdBy` e in `users`, e si avvia il processo di indicizzazione.
+- **Repo trovata, indicizzazione ancora in corso (run attiva, lease e tempo massimo ok):** l'utente corrente viene aggiunto a `users` (se non presente) e **non** viene rilanciata l'indicizzazione; si atterra sulla stessa run e sullo stesso `indexRunId` (stato in tempo reale via SSE).
+- **Repo trovata con `error` o con run stoppata o scaduta (stale):** l'utente viene aggiunto a `users` se manca, poi viene avviata una **nuova** run (nuovo `indexRunId`, stato `pending`) e un nuovo `POST /index` verso il RAG service.
+- **Repo non trovata:** viene creato un nuovo documento su Payload con l'utente corrente in `createdBy` e in `users`, e si avvia il processo di indicizzazione (prima run con lease e scadenze massime lato app).
 
 ### 2.2 Pagina Repo (`/repos/[id]`)
 
@@ -83,7 +85,7 @@ flowchart TD
 - Servire l'interfaccia utente (App Router, React Server Components)
 - Autenticazione e gestione utenti tramite Payload
 - Persistenza dello stato dell'indicizzazione e delle sessioni chat su SQLite
-- Orchestrazione: avvia il job sul RAG service, riceve gli aggiornamenti via webhook e aggiorna il DB
+- Orchestrazione: mantiene `indexRunId` / lease e timeout (`INDEX_MAX_DURATION_MS`, `INDEX_LEASE_MS`), avvia il job sul RAG service, riceve gli aggiornamenti via webhook e aggiorna il DB; evita doppi enqueue se un secondo utente richiede la stessa repo mentre la run è ancora valida
 - Streaming della risposta chat verso il browser tramite SSE (Vercel AI SDK), proxando la risposta ricevuta dal RAG service
 
 **Non fa:** non tocca mai il codice sorgente clonato, non genera embedding, non interagisce con ChromaDB, non chiama l'LLM per la risposta della chat.
@@ -97,7 +99,7 @@ flowchart TD
 - Generazione del resoconto tramite chiamata LLM diretta su un insieme ristretto di file (non richiede embeddings)
 - Chunking ibrido: `CodeSplitter` (tree-sitter, AST-based) per i file sorgente; `SemanticSplitter` per README e documentazione markdown
 - Generazione degli embedding (`jina-embeddings-v2-base-code`) e scrittura su ChromaDB con i metadata necessari
-- Notifica degli step completati a Next.js via webhook REST
+- Notifica degli step completati a Next.js via webhook REST (incluso `index_run_id` per allineamento alla run su Payload)
 - Chat: riceve una query, recupera i chunk più rilevanti filtrati per `repo_id`, genera la risposta tramite LLM e la restituisce in streaming a Next.js
 
 **Non fa:** non gestisce sessioni utente, non scrive su Payload.
@@ -152,13 +154,19 @@ Per la specifica dettagliata di endpoint, payload e formato delle response veder
 | `progress`     | number                  | 0–100, per la progress bar nella fase di embedding                            |
 | `summary`      | JSON                    | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point |
 | `errorMessage` | text                    | Opzionale, popolato in caso di errore                                         |
+| `indexRunId`  | text                    | Id della run attiva; ripetuto in RAG e webhook; azzerato a fine run (`ready` / `error`) |
+| `indexStartedAt` | date                 | Inizio run corrente                                                            |
+| `indexLeaseUntil` | date              | Se `now` supera questa data e la run è ancora in corso, la run è considerata stale |
+| `lastIndexHeartbeatAt` | date         | Ultimo webhook accettato (rinnova la lease)                                    |
+| `indexAttempts` | number              | Contatore run avviate (creazione o restart dopo errore/stale)                 |
 | `createdBy`    | rel → Users             | Chi ha avviato l'indicizzazione                                               |
 | `users`        | rel → Users (hasMany)   | Tutti gli utenti che hanno aggiunto questa repo alla propria lista            |
 
 
 **Note:**
 - `commitId` viene aggiornato dal RAG service quando aggiorna lo status a `summarizing`.
-- `users` viene popolato al momento della creazione (con `createdBy`) e ogni volta che un utente arriva su una repo già `ready` tramite la homepage: se non è già presente nell'array, viene aggiunto.
+- `users` viene popolato al momento della creazione (con `createdBy`) e ogni volta che un utente arriva su una repo già esistente tramite la homepage: se non è già presente nell'array, viene aggiunto.
+- Deduplicazione: niente secondo `POST /index` se l’indicizzazione è già in corso con run valida; nuova run solo con repo `error`, run stale, o (repo nuova) alla creazione.
 - La GET `/repos` filtra le repository dove l'utente corrente compare in `users`.
 
 ### 5.2 `ChatSessions`
