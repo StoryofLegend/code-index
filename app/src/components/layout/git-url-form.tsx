@@ -1,25 +1,67 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { isPublicGitRepository } from '@/utils/gitValidation'
+import { isValidGitUrl } from '@/utils/gitValidation'
+
+export function apiErrorToMessage(code: string): string {
+  switch (code) {
+    case 'invalid_url':
+      return 'URL non valido. Usa il formato https://github.com/utente/repo'
+    case 'repository_not_found':
+      return 'Repository non trovata o non pubblica'
+    default:
+      return "Errore durante l'analisi. Riprova."
+  }
+}
 
 export default function GitUrlForm() {
+  const router = useRouter()
   const [url, setUrl] = useState('')
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
+  const [status, setStatus] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [errorMessage, setErrorMessage] = useState('')
 
   const handleAnalyze = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (!isValidGitUrl(url)) {
+      setErrorMessage('URL non valido. Usa il formato https://github.com/utente/repo')
+      setStatus('error')
+      return
+    }
+
     setStatus('loading')
+    setErrorMessage('')
 
-    const [isRepositoryPublic] = await Promise.all([
-      isPublicGitRepository(url),
-      new Promise((resolve) => setTimeout(resolve, 300)),
-    ])
+    try {
+      const res = await fetch('/api/repos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url }),
+      })
 
-    setStatus(isRepositoryPublic ? 'success' : 'error')
+      if (res.ok) {
+        const data = (await res.json()) as { id: number }
+        router.push(`/repos/${data.id}`)
+        return
+      }
+
+      if (res.status === 400) {
+        const data = (await res.json()) as { error?: string }
+        setErrorMessage(apiErrorToMessage(data.error ?? ''))
+        setStatus('error')
+        return
+      }
+
+      setErrorMessage(apiErrorToMessage(''))
+      setStatus('error')
+    } catch {
+      setErrorMessage(apiErrorToMessage(''))
+      setStatus('error')
+    }
   }
 
   return (
@@ -46,12 +88,9 @@ export default function GitUrlForm() {
 
           <div aria-live="polite">
             {status === 'loading' && <p className="text-sm text-slate-600">Loading...</p>}
-            {status === 'success' && (
-              <p className="text-sm text-green-700">Indicizzazione in corso</p>
-            )}
             {status === 'error' && (
               <p className="text-sm text-red-700" role="alert">
-                Errore: Repository non trovato o inaccessibile.
+                {errorMessage}
               </p>
             )}
           </div>

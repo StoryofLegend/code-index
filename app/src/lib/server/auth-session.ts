@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 
 type MeResponse = {
   user?: {
+    id?: string | number
     email?: string
   } | null
 }
@@ -9,6 +10,7 @@ type MeResponse = {
 export type AuthSession = {
   isAuthenticated: boolean
   email: string | null
+  userId: string | null
 }
 
 function getOriginFromHeaders(requestHeaders: Headers): string | null {
@@ -25,7 +27,7 @@ export async function getAuthSession(): Promise<AuthSession> {
   const origin = getOriginFromHeaders(requestHeaders)
 
   if (!cookieHeader || !origin) {
-    return { isAuthenticated: false, email: null }
+    return { isAuthenticated: false, email: null, userId: null }
   }
 
   const meResponse = await fetch(`${origin}/api/users/me`, {
@@ -37,16 +39,17 @@ export async function getAuthSession(): Promise<AuthSession> {
   })
 
   if (!meResponse.ok) {
-    return { isAuthenticated: false, email: null }
+    return { isAuthenticated: false, email: null, userId: null }
   }
 
   const mePayload = (await meResponse.json()) as MeResponse
   if (!mePayload.user) {
-    return { isAuthenticated: false, email: null }
+    return { isAuthenticated: false, email: null, userId: null }
   }
 
   return {
     isAuthenticated: true,
     email: typeof mePayload.user.email === 'string' ? mePayload.user.email : null,
+    userId: mePayload.user.id != null ? String(mePayload.user.id) : null,
   }
 }
