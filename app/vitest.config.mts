@@ -22,6 +22,13 @@ export default defineConfig({
           environment: 'node',
           setupFiles: ['./vitest.setup.ts'],
           fileParallelism: false,
+          // In-memory SQLite: ogni processo ottiene un DB fresco,
+          // eliminando conflitti di schema tra file eseguiti separatamente.
+          // RAG_SERVICE_URL vuoto: evita chiamate reali al RAG service non ancora sviluppato.
+          env: {
+            DATABASE_URL: ':memory:',
+            RAG_SERVICE_URL: '',
+          },
         },
       },
     ],
