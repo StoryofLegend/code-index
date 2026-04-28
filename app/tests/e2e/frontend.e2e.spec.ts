@@ -56,6 +56,7 @@ test.describe('Frontend', () => {
     await page.getByRole('button', { name: 'Analizza' }).click()
 
     await expect(page.getByText('Loading...')).toBeVisible()
-    await expect(page.getByText('Indicizzazione in corso')).toBeVisible()
+    await expect(page).toHaveURL(/\/repos\/\d+/)
+    await expect(page.getByRole('heading', { level: 1, name: 'TypeScript' })).toBeVisible()
   })
 })
