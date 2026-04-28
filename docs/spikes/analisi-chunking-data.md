@@ -76,27 +76,27 @@ La famiglia BGE rappresenta il compromesso più classico tra qualità semantica 
 
 ### 4.1 Chunking
 
-| Criterio | SentenceSplitter / TokenTextSplitter | CodeSplitter | SemanticSplitter |
-|---|---|---|---|
-| Coerenza sintattica su codice | Bassa | Alta | Media/Bassa |
-| Coerenza tematica su README/documentazione | Media | Bassa | Alta |
-| Velocita di integrazione | Alta | Media | Media |
-| Costo computazionale in indicizzazione | Basso | Medio | Alto |
-| Dipendenze aggiuntive | Nessuna | `tree-sitter` + grammatiche | Modello di embedding durante lo split |
-| Aderenza all'input attuale (`README`) | Media | Bassa | Alta |
+| Criterio                                   | SentenceSplitter / TokenTextSplitter | CodeSplitter                | SemanticSplitter                      |
+| ------------------------------------------ | ------------------------------------ | --------------------------- | ------------------------------------- |
+| Coerenza sintattica su codice              | Bassa                                | Alta                        | Media/Bassa                           |
+| Coerenza tematica su README/documentazione | Media                                | Bassa                       | Alta                                  |
+| Velocita di integrazione                   | Alta                                 | Media                       | Media                                 |
+| Costo computazionale in indicizzazione     | Basso                                | Medio                       | Alto                                  |
+| Dipendenze aggiuntive                      | Nessuna                              | `tree-sitter` + grammatiche | Modello di embedding durante lo split |
+| Aderenza all'input attuale (`README`)      | Media                                | Bassa                       | Alta                                  |
 
 Il trade-off dipende dal tipo di contenuto. `CodeSplitter` resta la scelta migliore quando il sistema indicizza file sorgente veri e propri, mentre `SemanticSplitter` è più adatto quando l'input reale e documentale, come nel caso attuale dei `README` forniti al sistema RAG. Gli splitter testuali restano il fallback più semplice, ma con minore qualità del retrieval.
 
 ### 4.2 Embedding
 
-| Modello | Specializzazione su codice | Costo operativo | Qualità attesa per CodeIndex | Note |
-|---|---|---|---|---|
-| `all-MiniLM-L6-v2` | Bassa | Molto basso | Sufficiente solo come baseline | Ideale per test rapidi |
-| `jina-embeddings-v2-base-code` | Alta | Medio | Alta | Miglior fit per code search in MVP |
-| `nomic-embed-text` | Media/Alta | Medio | Alta | Molto valido se adottiamo gia Ollama |
-| `bge-small-en` | Bassa/Media | Basso | Media | Compromesso leggero |
-| `bge-base-en` | Media | Medio | Medio/Alta | Scelta generalista solida |
-| `bge-m3` | Media | Medio/Alto | Alta in scenari misti | Forte flessibilita, più tuning |
+| Modello                        | Specializzazione su codice | Costo operativo | Qualità attesa per CodeIndex   | Note                                 |
+| ------------------------------ | -------------------------- | --------------- | ------------------------------ | ------------------------------------ |
+| `all-MiniLM-L6-v2`             | Bassa                      | Molto basso     | Sufficiente solo come baseline | Ideale per test rapidi               |
+| `jina-embeddings-v2-base-code` | Alta                       | Medio           | Alta                           | Miglior fit per code search in MVP   |
+| `nomic-embed-text`             | Media/Alta                 | Medio           | Alta                           | Molto valido se adottiamo gia Ollama |
+| `bge-small-en`                 | Bassa/Media                | Basso           | Media                          | Compromesso leggero                  |
+| `bge-base-en`                  | Media                      | Medio           | Medio/Alta                     | Scelta generalista solida            |
+| `bge-m3`                       | Media                      | Medio/Alto      | Alta in scenari misti          | Forte flessibilita, più tuning       |
 
 Il trade-off qui è tra specializzazione e complessità operativa: `all-MiniLM-L6-v2` è molto economico ma troppo debole sul codice, `nomic-embed-text` è ottimo se l'infrastruttura Ollama esiste già, mentre `jina-embeddings-v2-base-code` offre il miglior equilibrio tra aderenza al dominio, fattibilità tecnica e qualità del retrieval.
 

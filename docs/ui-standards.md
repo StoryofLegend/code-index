@@ -11,7 +11,7 @@ Short reference for frontend UI conventions in this project.
 Example import:
 
 ```tsx
-import { Button, Input, Label } from '@/components/ui'
+import { Button, Input, Label } from "@/components/ui";
 ```
 
 Documentation can be found [here](https://ui.shadcn.com/docs)
@@ -32,8 +32,6 @@ TanStack Query is the standard library for frontend server-state management in t
 
 How to use it here:
 
-
-
 - Use `useQuery` for reads and `useMutation` for writes (forms, create/update/delete flows).
 - Keep network functions in `app/src/lib/api/` and validate payloads/responses with Zod before using them in UI.
 
@@ -43,4 +41,3 @@ Reference documentation: [TanStack Query React overview](https://tanstack.com/qu
 
 - Keep page files in `app/src/app/(frontend)/` focused on composition, not low-level styling logic.
 - Prefer utility classes and shared UI components over ad-hoc custom HTML/CSS.
-

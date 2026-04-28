@@ -4,12 +4,12 @@ Questo documento descrive la strategia di testing, la struttura delle cartelle e
 
 ## Panoramica
 
-| Livello     | Strumento             | Posizione                         | Quando usarlo                                               |
-| ----------- | --------------------- | --------------------------------- | ----------------------------------------------------------- |
-| Unit        | Vitest                | `tests/unit/`, `src/**/*.test.ts` | Funzioni pure, moduli isolati, dipendenze in mock           |
-| Integration | Vitest                | `tests/int/`                      | Istanza reale di Payload, query al database                 |
-| E2E         | Playwright            | `tests/e2e/`                      | Automazione browser, smoke test di regressione              |
-| BDD         | Cucumber + Playwright | `tests/bdd/`                      | Scenari di accettazione scritti in Gherkin                  |
+| Livello     | Strumento             | Posizione                         | Quando usarlo                                     |
+| ----------- | --------------------- | --------------------------------- | ------------------------------------------------- |
+| Unit        | Vitest                | `tests/unit/`, `src/**/*.test.ts` | Funzioni pure, moduli isolati, dipendenze in mock |
+| Integration | Vitest                | `tests/int/`                      | Istanza reale di Payload, query al database       |
+| E2E         | Playwright            | `tests/e2e/`                      | Automazione browser, smoke test di regressione    |
+| BDD         | Cucumber + Playwright | `tests/bdd/`                      | Scenari di accettazione scritti in Gherkin        |
 
 ```
 app/tests/
@@ -27,14 +27,14 @@ app/tests/
 
 Tutti i comandi vanno eseguiti dalla cartella `app/` con `pnpm`.
 
-| Comando          | Cosa esegue                                                      |
-| ---------------- | ---------------------------------------------------------------- |
-| `pnpm test`      | unit → integrazione → e2e (BDD escluso)                          |
-| `pnpm test:unit` | Vitest, solo progetto `unit`                                     |
-| `pnpm test:int`  | Vitest, solo progetto `int`                                      |
-| `pnpm test:e2e`  | Playwright (`tests/e2e/`)                                        |
-| `pnpm test:bdd`  | Avvia il dev server → esegue Cucumber (`tests/bdd/`)             |
-| `pnpm cucumber`  | Esegue Cucumber direttamente (il server deve già essere attivo)  |
+| Comando          | Cosa esegue                                                     |
+| ---------------- | --------------------------------------------------------------- |
+| `pnpm test`      | unit → integrazione → e2e (BDD escluso)                         |
+| `pnpm test:unit` | Vitest, solo progetto `unit`                                    |
+| `pnpm test:int`  | Vitest, solo progetto `int`                                     |
+| `pnpm test:e2e`  | Playwright (`tests/e2e/`)                                       |
+| `pnpm test:bdd`  | Avvia il dev server → esegue Cucumber (`tests/bdd/`)            |
+| `pnpm cucumber`  | Esegue Cucumber direttamente (il server deve già essere attivo) |
 
 ## Vitest — unit & integrazione
 
@@ -61,22 +61,22 @@ I test unitari si trovano in `tests/unit/`. Convenzioni:
 Esempio — mock di un'importazione di modulo:
 
 ```ts
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock('@/utils/slugify', () => ({
+vi.mock("@/utils/slugify", () => ({
   slugify: vi.fn((text: string) => `mocked-${text}`),
-}))
+}));
 
-import { slugify } from '@/utils/slugify'
+import { slugify } from "@/utils/slugify";
 
-describe('componente che usa slugify (in mock)', () => {
-  beforeEach(() => vi.clearAllMocks())
+describe("componente che usa slugify (in mock)", () => {
+  beforeEach(() => vi.clearAllMocks());
 
-  it('delega la creazione dello slug a slugify', () => {
-    slugify('My Post')
-    expect(slugify).toHaveBeenCalledWith('My Post')
-  })
-})
+  it("delega la creazione dello slug a slugify", () => {
+    slugify("My Post");
+    expect(slugify).toHaveBeenCalledWith("My Post");
+  });
+});
 ```
 
 Esempi funzionanti: [`tests/unit/utils/slugify.test.ts`](../app/tests/unit/utils/slugify.test.ts) e [`tests/unit/api/slugCollection.test.ts`](../app/tests/unit/api/slugCollection.test.ts).
