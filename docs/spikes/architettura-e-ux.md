@@ -71,8 +71,6 @@ flowchart TD
     RAGService -->|"streaming response"| NextApp
 ```
 
-
-
 ### 3.1 Next.js + Payload CMS
 
 **Responsabilità:**
@@ -116,7 +114,6 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 
 ## 4. Protocolli di Comunicazione
 
-
 | Comunicazione                                | Protocollo                | Note                                                            |
 | -------------------------------------------- | ------------------------- | --------------------------------------------------------------- |
 | Browser → Next.js (avvia indicizzazione)     | REST POST                 |                                                                 |
@@ -128,7 +125,6 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 | RAG → Next.js (risposta chat)                | SSE streaming             | Next.js fa da proxy verso il browser                            |
 | Next.js → Browser (risposta chat)            | SSE streaming             | Vercel AI SDK (`streamText`) — token per token                  |
 
-
 **Nota sul browser chiuso durante l'indicizzazione:** il processo RAG è completamente indipendente dal browser. I webhook aggiornano Payload anche se nessun client è connesso. Alla riapertura del sito, l'utente trova lo stato corrente nel DB e la connessione SSE si reinizializza da lì.
 
 ---
@@ -136,7 +132,6 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 ## 5. Data Model (Payload Collections)
 
 ### 5.1 `Repositories`
-
 
 | Campo          | Tipo        | Note                                                                          |
 | -------------- | ----------- | ----------------------------------------------------------------------------- |
@@ -150,11 +145,9 @@ Unica fonte di verità per i dati vettoriali. Non viene acceduto da Next.js dire
 | `errorMessage` | text        | Opzionale, popolato in caso di errore                                         |
 | `createdBy`    | rel → Users |                                                                               |
 
-
 nota: il commit id viene aggiornato dal RAG service quando aggiorna lo status a summarizing
 
 ### 5.2 `ChatSessions`
-
 
 | Campo      | Tipo               | Note       |
 | ---------- | ------------------ | ---------- |
@@ -162,16 +155,13 @@ nota: il commit id viene aggiornato dal RAG service quando aggiorna lo status a 
 | `user`     | rel → Users        |            |
 | `messages` | array              | Vedi sotto |
 
-
 Ogni elemento di `messages`:
-
 
 | Campo     | Tipo  | Note                                                                 |
 | --------- | ----- | -------------------------------------------------------------------- |
 | `role`    | enum  | `user                                                                |
 | `content` | text  |                                                                      |
 | `sources` | array | `{ filePath, startLine, endLine }` — solo per i messaggi `assistant` |
-
 
 ---
 
@@ -209,12 +199,11 @@ collection.query(
 
 ## 7. Tecnologie Proposte
 
-
 | Tecnologia                                 | Ruolo                                 | Motivazione                                                                                                                             |
 | ------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | **Vercel AI SDK** (`ai`, `@ai-sdk/openai`) | Comunicazione chat frontend ↔ backend | `useChat` gestisce stato messaggi e SSE lato client; `streamText` gestisce lo streaming verso il browser lato server — zero boilerplate |
 | **ChromaDB**                               | Vector store                          | Locale, nessuna infrastruttura aggiuntiva per MVP, API Python semplice                                                                  |
-| **LlamaIndex**                             | Chunking e pipeline RAG               | Splitter AST-based per codice (`LlamaParse`)                                             |
+| **LlamaIndex**                             | Chunking e pipeline RAG               | Splitter AST-based per codice (`LlamaParse`)                                                                                            |
 | **GitPython**                              | Clonazione repository                 | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP                                    |
 | **LLM To be defined**                      | Embedding e LLM                       | `per gli embedding` per resoconto e chat                                                                                                |
 | **FastAPI + uvicorn**                      | RAG Service                           | Async nativo, perfetto per job di indicizzazione potenzialmente lunghi                                                                  |

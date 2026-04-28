@@ -1,6 +1,5 @@
 # Spike Architetturale — Analisi delle Librerie di Parsing per Repository Git
 
-
 ## 1. Obiettivo
 
 Identificare la libreria Python più adatta per gestire la clonazione e la scansione dell'albero dei file dei repository Git all'interno della pipeline di indicizzazione di CodeIndex, tenendo conto di due vincoli principali: velocità di integrazione per l'MVP e rispetto del timeout massimo di 5 minuti per l'indicizzazione.
@@ -33,13 +32,13 @@ Dulwich è un'implementazione Python puro del protocollo Git. Non dipende né da
 
 ## 3. Confronto rispetto ai Vincoli di CodeIndex
 
-| Criterio | GitPython | PyGit2 |
-|---|---|---|
-| Velocità di integrazione (MVP) | Alta | Media |
-| Performance su repository grandi | Media | Alta |
-| Rischio timeout 5 min | Medio (mitigabile) | Basso |
-| Complessità di installazione | Bassa | Media |
-| Documentazione / Community | Eccellente | Buona |
+| Criterio                         | GitPython          | PyGit2 |
+| -------------------------------- | ------------------ | ------ |
+| Velocità di integrazione (MVP)   | Alta               | Media  |
+| Performance su repository grandi | Media              | Alta   |
+| Rischio timeout 5 min            | Medio (mitigabile) | Basso  |
+| Complessità di installazione     | Bassa              | Media  |
+| Documentazione / Community       | Eccellente         | Buona  |
 
 Il trade-off è chiaro: GitPython riduce il rischio di ritardi nello Sprint 1; PyGit2 riduce il rischio operativo in produzione su repository di grandi dimensioni. Entrambe le preoccupazioni sono legittime, ma hanno priorità diverse nella fase attuale.
 
@@ -59,13 +58,13 @@ Per rendere la futura migrazione a PyGit2 non invasiva, isoliamo fin da subito l
 
 ### 4.1 Action Items
 
-| Priorità | Azione | Owner |
-|---|---|---|
-| Alta | Implementare `GitPythonProvider` con le mitigazioni di performance descritte | Andrea Spagnolo / Riccardo Pellegrino |
-| Alta | Aggiungere `git` al Dockerfile e configurare la pipeline CI/CD | Davide Falanga |
-| Media | Definire la whitelist di estensioni e la blacklist di directory (Card "Esclusione automatica file") | Team (da condividere in review) |
-| Media | Aggiungere metriche di durata dell'indicizzazione per monitorare il rischio timeout | Andrea Spagnolo |
-| Bassa | Aprire una epic/card di backlog: "Valutare migrazione a PyGit2" con i trigger definiti | Riccardo Pellegrino (Product Owner) |
+| Priorità | Azione                                                                                              | Owner                                 |
+| -------- | --------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Alta     | Implementare `GitPythonProvider` con le mitigazioni di performance descritte                        | Andrea Spagnolo / Riccardo Pellegrino |
+| Alta     | Aggiungere `git` al Dockerfile e configurare la pipeline CI/CD                                      | Davide Falanga                        |
+| Media    | Definire la whitelist di estensioni e la blacklist di directory (Card "Esclusione automatica file") | Team (da condividere in review)       |
+| Media    | Aggiungere metriche di durata dell'indicizzazione per monitorare il rischio timeout                 | Andrea Spagnolo                       |
+| Bassa    | Aprire una epic/card di backlog: "Valutare migrazione a PyGit2" con i trigger definiti              | Riccardo Pellegrino (Product Owner)   |
 
 ---
 

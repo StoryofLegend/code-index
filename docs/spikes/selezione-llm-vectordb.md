@@ -1,4 +1,4 @@
-# Spike Architetturale - Selezione del LLM e Vector Database 
+# Spike Architetturale - Selezione del LLM e Vector Database
 
 ## Indice
 
@@ -19,11 +19,12 @@ Identificare la combinazione ottimale di Large Language Model (LLM) e Vector Dat
 
 ## 2. LLM Analizzati
 
-### Possibilità infrastrutturali:  
-**Locale**  
-Ollama è un runtime locale che consente di eseguire modelli open-source direttamente sulla macchina di sviluppo o su server, senza dipendenza da API cloud a pagamento.   
+### Possibilità infrastrutturali:
 
-**Pros:** Nessun invio di codice sorgente a terze parti (privacy del repository), nessun rate limiting, facilmente integrabile con LangChain/LlamaIndex tramite provider `ollama`.  
+**Locale**  
+Ollama è un runtime locale che consente di eseguire modelli open-source direttamente sulla macchina di sviluppo o su server, senza dipendenza da API cloud a pagamento.
+
+**Pros:** Nessun invio di codice sorgente a terze parti (privacy del repository), nessun rate limiting, facilmente integrabile con LangChain/LlamaIndex tramite provider `ollama`.
 
 **Cons:** dipendenza dall'hardware locale (la qualità dell'8B può essere insufficiente per ragionamenti complessi su codice); impossibile da usare su macchine senza GPU significativa in modo fluido; i modelli scaricati occupano 4–40 GB su disco.
 
@@ -38,7 +39,7 @@ Groq offre inferenza accelerata su hardware proprietario con un piano free (30/6
 
 #### HumanEval
 
-Sviluppato da OpenAI nel 2021, HumanEval è uno dei benchmark più usati per valutare la **capacità di generare codice**. Contiene 164 problemi di programmazione in Python, ciascuno con una descrizione in linguaggio naturale (docstring) e un insieme di test case. Il modello deve scrivere il corpo della funzione a partire dalla firma e dalla docstring. La metrica principale è **pass@k**: la probabilità che almeno una delle *k* soluzioni generate superi tutti i test. Nel nostro caso sono valutate a **pass@1**.
+Sviluppato da OpenAI nel 2021, HumanEval è uno dei benchmark più usati per valutare la **capacità di generare codice**. Contiene 164 problemi di programmazione in Python, ciascuno con una descrizione in linguaggio naturale (docstring) e un insieme di test case. Il modello deve scrivere il corpo della funzione a partire dalla firma e dalla docstring. La metrica principale è **pass@k**: la probabilità che almeno una delle _k_ soluzioni generate superi tutti i test. Nel nostro caso sono valutate a **pass@1**.
 
 #### MBPP (Mostly Basic Python Problems)
 
@@ -56,27 +57,28 @@ MMLU valuta la **conoscenza e il ragionamento** dei modelli su 57 discipline acc
 
 ### Modelli
 
-| Model-Evaluation         | Params | HumanEval | MBPP  | EvalPlus | MMLU |
-|--------------------------|--------|-----------|-------|----------|------|
-|**Modelli locali**|
-| GPT-4o                   | —      | 92.1      | 86.8  | 84.4     | 85.7 |
-| Qwen2.5-Coder Instruct (3B)| 3B   | 84.1      | 73.6  | 75.2     | 61.2 |
-| Qwen2.5-Coder Instruct (7B)| 7B   | 88.4      | 83.5  | 81.9     | 67.6 |
-| CodeLlama Instruct (7B)  | 7B     | 33.5      | 52.1  | —        | 38.5 |
-| DeepSeek-Coder (1.3B)    | 1.3B   | 28.7      | 55.4  | —        | 25.8 |
-| DeepSeek-Coder (6.7B)    | 6.7B   | 47.6      | 70.2  | —        | 38.0 |
-| CodeGemma (7B)           | 7B     | 44.5      | 55.2  | —        | —    |
-| StarCoder2 (3B)          | 3B     | 31.7      | 57.4  | —        | 36.6 |
-| StarCoder2 (7B)          | 7B     | 35.4      | 54.4  | —        | 38.8 |
-|LLaMA 3.1 Instruct (8B)   | 8B     | 72.6      | —     | 72.8     | 69.4 |
-||
-|**Modelli Large / API-based**|
-| Kimi K2-Instruct-0905 (32B)| ~1T    | 93.3      | —    | 80.3     | 89.5 |
-| LLaMA 3.3 (70B)          | 70B    | 88.4      | —    | 87.6     | 86.0 |
-| GPT-OSS (120B)           | 120B   | 87.0      | —    | —        | 90.0 |
+| Model-Evaluation              | Params | HumanEval | MBPP | EvalPlus | MMLU |
+| ----------------------------- | ------ | --------- | ---- | -------- | ---- |
+| **Modelli locali**            |
+| GPT-4o                        | —      | 92.1      | 86.8 | 84.4     | 85.7 |
+| Qwen2.5-Coder Instruct (3B)   | 3B     | 84.1      | 73.6 | 75.2     | 61.2 |
+| Qwen2.5-Coder Instruct (7B)   | 7B     | 88.4      | 83.5 | 81.9     | 67.6 |
+| CodeLlama Instruct (7B)       | 7B     | 33.5      | 52.1 | —        | 38.5 |
+| DeepSeek-Coder (1.3B)         | 1.3B   | 28.7      | 55.4 | —        | 25.8 |
+| DeepSeek-Coder (6.7B)         | 6.7B   | 47.6      | 70.2 | —        | 38.0 |
+| CodeGemma (7B)                | 7B     | 44.5      | 55.2 | —        | —    |
+| StarCoder2 (3B)               | 3B     | 31.7      | 57.4 | —        | 36.6 |
+| StarCoder2 (7B)               | 7B     | 35.4      | 54.4 | —        | 38.8 |
+| LLaMA 3.1 Instruct (8B)       | 8B     | 72.6      | —    | 72.8     | 69.4 |
+|                               |
+| **Modelli Large / API-based** |
+| Kimi K2-Instruct-0905 (32B)   | ~1T    | 93.3      | —    | 80.3     | 89.5 |
+| LLaMA 3.3 (70B)               | 70B    | 88.4      | —    | 87.6     | 86.0 |
+| GPT-OSS (120B)                | 120B   | 87.0      | —    | —        | 90.0 |
 
-> **Note:**  
-> - I modelli nella sezione *Large / API-based* verrebbero utilizzati tramite **Groq API**.  
+> **Note:**
+>
+> - I modelli nella sezione _Large / API-based_ verrebbero utilizzati tramite **Groq API**.
 > - GPT-4o è indicato solo per fini di benchmark.
 
 ### 2.1 Qwen2.5-Coder Instruct (3B / 7B)
@@ -227,40 +229,40 @@ LangChain è un framework general-purpose per costruire applicazioni basate su L
 
 ### LLM
 
-Dopo un'attenta analisi, la selezione ricade sui modelli Qwen2.5-Coder Instruct 3B (eccellente in coding tasks ma anche comprensione generale MMLU) e Kimi K2-Instruct-0905 (migliore tra quelli a disposizione da Groq) che nonostante l'uso tramite API implichi una dipendenza e un invio di dati, ha performance eccellenti che non possono essere ignorate.  
+Dopo un'attenta analisi, la selezione ricade sui modelli Qwen2.5-Coder Instruct 3B (eccellente in coding tasks ma anche comprensione generale MMLU) e Kimi K2-Instruct-0905 (migliore tra quelli a disposizione da Groq) che nonostante l'uso tramite API implichi una dipendenza e un invio di dati, ha performance eccellenti che non possono essere ignorate.
 
 Si testano, a questo punto, i tempi di esecuzione dei modelli su un PC Consumer Intel i3-10100, 16GB RAM, NO-GPU.
 
-| Criterio | Qwen2.5-Coder 3B | Kimi K2-Instruct-0905 (API) |
-|---|---|---|
-|Tempo di esecuzione| 15.64 sec | 1.31 sec|
+| Criterio            | Qwen2.5-Coder 3B | Kimi K2-Instruct-0905 (API) |
+| ------------------- | ---------------- | --------------------------- |
+| Tempo di esecuzione | 15.64 sec        | 1.31 sec                    |
 
-Non c'è confronto, il modello utilizzato tramite Groq API ha performance migliori su tutti i benchmark e una velocità nettamente superiore che rende l'utilizzo molto agevole. 
+Non c'è confronto, il modello utilizzato tramite Groq API ha performance migliori su tutti i benchmark e una velocità nettamente superiore che rende l'utilizzo molto agevole.
 
 ### Vector Database
 
-| Criterio | ChromaDB | FAISS | Qdrant |
-|---|---|---|---|
-| Velocità di integrazione | Alta | Bassa | Media |
-| Performance su larga scala | Media | Alta | Alta |
-| Filtraggio metadata | Buono | Manuale | Eccellente |
-| Persistenza out-of-the-box | Sì | No | Sì (con config) |
-| Dipendenze infrastrutturali | Nessuna | Nessuna | Docker (opzionale) |
+| Criterio                    | ChromaDB | FAISS   | Qdrant             |
+| --------------------------- | -------- | ------- | ------------------ |
+| Velocità di integrazione    | Alta     | Bassa   | Media              |
+| Performance su larga scala  | Media    | Alta    | Alta               |
+| Filtraggio metadata         | Buono    | Manuale | Eccellente         |
+| Persistenza out-of-the-box  | Sì       | No      | Sì (con config)    |
+| Dipendenze infrastrutturali | Nessuna  | Nessuna | Docker (opzionale) |
 
 ### Framework Orchestrazione
 
-| Aspetto                | LlamaIndex                                      | LangChain                                              |
-|----------------------|--------------------------------------------------|--------------------------------------------------------|
-| **Approccio**         | Focalizzato su retrieval e gestione dati         | Orchestrazione e logica applicativa                    |
-| **Facilità d’uso (RAG)** | Più immediato                                 | Più boilerplate                                        |
-| **Flessibilità**      | Media                                            | Molto alta                                             |
-| **Use case ideale**   | Document QA, knowledge base, prototipi RAG       | Agenti, workflow complessi, integrazioni multi-servizio|
+| Aspetto                  | LlamaIndex                                 | LangChain                                               |
+| ------------------------ | ------------------------------------------ | ------------------------------------------------------- |
+| **Approccio**            | Focalizzato su retrieval e gestione dati   | Orchestrazione e logica applicativa                     |
+| **Facilità d’uso (RAG)** | Più immediato                              | Più boilerplate                                         |
+| **Flessibilità**         | Media                                      | Molto alta                                              |
+| **Use case ideale**      | Document QA, knowledge base, prototipi RAG | Agenti, workflow complessi, integrazioni multi-servizio |
 
 ---
 
 ## 6. Conclusione e Decisione Finale
 
-### LLM: Modello 
+### LLM: Modello
 
 Adottiamo **Kimi K2-Instruct-0905** come LLM primario per la fase MVP.
 
@@ -284,18 +286,18 @@ Data la sua gestione nativa della fase di Ingestion, la sua natura data-centric 
 
 ## 7. Stack RAG Definitivo per MVP
 
-| Componente | Scelta | Motivazione |
-|---|---|---|
-| Embedding model | vedi spike chunking | vedi spike chunking |
-| LLM | Kimi K2-0905-Instruct | Può reggere parecchie richieste, ottime performance in coding. |
-| LLM fallback | GPT-OSS (120B) | Può reggere nuove richieste anche se i token del principale sono esauriti, ottime performance in tutti i benchmark. |
-| Vector DB | ChromaDB (embedded) | Semplicità, no infra, persistenza. |
-| Orchestrazione | LlamaIndex | Document-centric, ingestion nativa, integrazione con vector store. |
+| Componente      | Scelta                | Motivazione                                                                                                         |
+| --------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Embedding model | vedi spike chunking   | vedi spike chunking                                                                                                 |
+| LLM             | Kimi K2-0905-Instruct | Può reggere parecchie richieste, ottime performance in coding.                                                      |
+| LLM fallback    | GPT-OSS (120B)        | Può reggere nuove richieste anche se i token del principale sono esauriti, ottime performance in tutti i benchmark. |
+| Vector DB       | ChromaDB (embedded)   | Semplicità, no infra, persistenza.                                                                                  |
+| Orchestrazione  | LlamaIndex            | Document-centric, ingestion nativa, integrazione con vector store.                                                  |
 
 ---
 
-
 ## Riferimenti
+
 - [LLM Stats - piattaforma di benchmark di modelli](https://llm-stats.com/)
 - [StarCoder 2 - paper ufficiale](https://arxiv.org/pdf/2402.19173)
 - [Qwen2.5-Coder - paper ufficiale](https://arxiv.org/pdf/2409.12186)

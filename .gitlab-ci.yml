@@ -6,6 +6,7 @@ workflow:
 stages:
   - build
   - verify
+  - acceptance
 
 default:
   image: node:22-bookworm-slim
@@ -28,9 +29,11 @@ build_app:
   script:
     - cd app
     - pnpm install --frozen-lockfile
+    - pnpm run build
   artifacts:
     paths:
       - app/node_modules/
+      - app/.next/
     expire_in: 1h
 
 lint_app:
@@ -41,3 +44,30 @@ lint_app:
   script:
     - cd app
     - pnpm run lint --max-warnings=0
+
+test_unit_app:
+  stage: verify
+  needs:
+    - job: build_app
+      artifacts: true
+  script:
+    - cd app
+    - pnpm run test:unit
+
+docs_check:
+  stage: verify
+  needs:
+    - job: build_app
+      artifacts: true
+  script:
+    - cd app
+    - pnpm exec prettier --check "../docs/**/*.md"
+
+test_acceptance_bdd_app:
+  stage: acceptance
+  needs:
+    - job: build_app
+      artifacts: true
+  script:
+    - cd app
+    - pnpm run test:bdd
