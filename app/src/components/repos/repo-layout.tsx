@@ -1,19 +1,56 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
+import type { Message } from 'ai'
+
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import type { RepoStatus } from '@/types/repos'
 import ProgressStepper from './progress-stepper'
 import RepoSummary, { type RepoSummaryData } from './repo-summary'
+import RepoChatPanel from './repo-chat-panel'
 
 type RepoLayoutProps = {
   repoId: string
   initialStatus: RepoStatus
   initialSummary: RepoSummaryData | null
   initialProgress?: number
+  initialIndexingError?: string | null
+  isAuthenticated: boolean
+  initialChatMessages: Message[]
 }
 
-export default function RepoLayout({ repoId, initialStatus, initialSummary, initialProgress }: RepoLayoutProps) {
+export default function RepoLayout({
+  repoId,
+  initialStatus,
+  initialSummary,
+  initialProgress,
+  initialIndexingError,
+  isAuthenticated,
+  initialChatMessages,
+}: RepoLayoutProps) {
   const [summary, setSummary] = useState<RepoSummaryData | null>(initialSummary)
+  const [repoStatus, setRepoStatus] = useState<RepoStatus>(initialStatus)
+  const [indexingErrorDetail, setIndexingErrorDetail] = useState<string | null>(
+    initialStatus === 'error' ? (initialIndexingError ?? null) : null,
+  )
+
+  const handleIndexingStatus = useCallback((status: RepoStatus, details?: { errorMessage?: string }) => {
+    setRepoStatus(status)
+    if (status === 'error' && details?.errorMessage) {
+      setIndexingErrorDetail(details.errorMessage)
+    }
+  }, [])
+
+  const indexingInProgress =
+    repoStatus === 'pending' ||
+    repoStatus === 'cloning' ||
+    repoStatus === 'summarizing' ||
+    repoStatus === 'embedding'
+
+  const chatDisabledHint =
+    repoStatus === 'error'
+      ? 'La repository non è interrogabile finché l’indicizzazione non va a buon fine.'
+      : 'La repository non è ancora pronta: attendi il completamento dell’indicizzazione.'
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
@@ -23,13 +60,44 @@ export default function RepoLayout({ repoId, initialStatus, initialSummary, init
       </section>
 
       <section>
-        <ProgressStepper
-          repoId={repoId}
-          initialStatus={initialStatus}
-          initialSummary={initialSummary}
-          initialProgress={initialProgress}
-          onSummaryReceived={setSummary}
-        />
+        <h2 className="mb-4 text-lg font-semibold text-slate-900">Chat</h2>
+        {repoStatus === 'ready' ? (
+          <RepoChatPanel
+            repoId={repoId}
+            isAuthenticated={isAuthenticated}
+            initialMessages={initialChatMessages}
+          />
+        ) : (
+          <>
+            {repoStatus === 'error' && (
+              <Alert variant="destructive" className="mb-4">
+                <AlertDescription>
+                  <span className="font-semibold">Repository non interrogabile. </span>
+                  {indexingErrorDetail ?? initialIndexingError ?? 'Indicizzazione in errore o non completata.'}
+                </AlertDescription>
+              </Alert>
+            )}
+            {indexingInProgress && (
+              <ProgressStepper
+                repoId={repoId}
+                initialStatus={initialStatus}
+                initialSummary={initialSummary}
+                initialProgress={initialProgress}
+                onSummaryReceived={setSummary}
+                onStatusChange={handleIndexingStatus}
+              />
+            )}
+            {repoStatus === 'error' && (
+              <RepoChatPanel
+                repoId={repoId}
+                isAuthenticated={isAuthenticated}
+                initialMessages={initialChatMessages}
+                forceDisabled
+                forceDisabledMessage={chatDisabledHint}
+              />
+            )}
+          </>
+        )}
       </section>
     </div>
   )

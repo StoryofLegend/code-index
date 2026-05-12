@@ -32,7 +32,6 @@ const STEPS: StepKey[] = ['pending', 'cloning', 'summarizing', 'embedding', 'rea
 export function stepStateFromStatus(currentStatus: RepoStatus, stepKey: StepKey): StepState {
   if (currentStatus === 'error') {
     const stepIndex = STEPS.indexOf(stepKey)
-    // We only know for sure the flow started, so keep the first step done.
     return stepIndex === 0 ? 'done' : 'waiting'
   }
 
@@ -57,9 +56,9 @@ type ProgressStepperProps = {
   initialProgress?: number
   initialSummary?: RepoSummaryData | null
   onSummaryReceived?: (summary: RepoSummaryData) => void
+  /** Notifica il layout quando cambia lo stato di indicizzazione (per mostrare chat o errori). */
+  onStatusChange?: (status: RepoStatus, details?: { errorMessage?: string }) => void
 }
-
-const TERMINAL_STATUSES = new Set<RepoStatus>(['ready'])
 
 function clampProgress(value: number): number {
   return Math.min(100, Math.max(0, value))
@@ -71,11 +70,11 @@ export default function ProgressStepper({
   initialProgress = 0,
   initialSummary,
   onSummaryReceived,
+  onStatusChange,
 }: ProgressStepperProps) {
   const [status, setStatus] = useState<RepoStatus>(initialStatus)
   const [embeddingProgress, setEmbeddingProgress] = useState<number>(clampProgress(initialProgress))
   const [errorMessage, setErrorMessage] = useState<string>('')
-  const [visible, setVisible] = useState(!TERMINAL_STATUSES.has(initialStatus))
 
   useEffect(() => {
     if (initialSummary && onSummaryReceived) {
@@ -84,7 +83,7 @@ export default function ProgressStepper({
   }, [initialSummary, onSummaryReceived])
 
   useEffect(() => {
-    if (TERMINAL_STATUSES.has(initialStatus)) return
+    if (initialStatus === 'ready' || initialStatus === 'error') return
 
     const source = new EventSource(`/api/repos/${repoId}/progress`)
 
@@ -92,6 +91,9 @@ export default function ProgressStepper({
       const data = JSON.parse(e.data as string) as SseEvent
 
       setStatus(data.status)
+      onStatusChange?.(data.status, {
+        errorMessage: data.errorMessage,
+      })
 
       if (typeof data.progress === 'number') {
         setEmbeddingProgress(clampProgress(data.progress))
@@ -105,10 +107,8 @@ export default function ProgressStepper({
         setErrorMessage(data.errorMessage)
       }
 
-      if (TERMINAL_STATUSES.has(data.status)) {
+      if (data.status === 'ready' || data.status === 'error') {
         source.close()
-        // Brief delay so user sees the terminal state before stepper hides
-        setTimeout(() => setVisible(false), 2000)
       }
     })
 
@@ -119,9 +119,7 @@ export default function ProgressStepper({
     return () => {
       source.close()
     }
-  }, [repoId, initialStatus]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (!visible) return null
+  }, [repoId, initialStatus, onSummaryReceived, onStatusChange])
 
   return (
     <div className="space-y-4">

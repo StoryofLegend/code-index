@@ -70,6 +70,7 @@ export interface Config {
     users: User;
     media: Media;
     repositories: Repository;
+    'chat-sessions': ChatSession;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -80,6 +81,7 @@ export interface Config {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     repositories: RepositoriesSelect<false> | RepositoriesSelect<true>;
+    'chat-sessions': ChatSessionsSelect<false> | ChatSessionsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -200,6 +202,39 @@ export interface Repository {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "chat-sessions".
+ */
+export interface ChatSession {
+  id: number;
+  repo: number | Repository;
+  user: number | User;
+  /**
+   * Titolo della conversazione (opzionale; utile quando saranno supportate più chat per repo).
+   */
+  title?: string | null;
+  messages?:
+    | {
+        role: 'user' | 'assistant';
+        content: string;
+        /**
+         * Solo per messaggi assistant: citazioni al codice.
+         */
+        sources?:
+          | {
+              filePath: string;
+              startLine: number;
+              endLine: number;
+              id?: string | null;
+            }[]
+          | null;
+        id?: string | null;
+      }[]
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -233,6 +268,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'repositories';
         value: number | Repository;
+      } | null)
+    | ({
+        relationTo: 'chat-sessions';
+        value: number | ChatSession;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -336,6 +375,32 @@ export interface RepositoriesSelect<T extends boolean = true> {
   indexAttempts?: T;
   createdBy?: T;
   users?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "chat-sessions_select".
+ */
+export interface ChatSessionsSelect<T extends boolean = true> {
+  repo?: T;
+  user?: T;
+  title?: T;
+  messages?:
+    | T
+    | {
+        role?: T;
+        content?: T;
+        sources?:
+          | T
+          | {
+              filePath?: T;
+              startLine?: T;
+              endLine?: T;
+              id?: T;
+            };
+        id?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
 }

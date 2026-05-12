@@ -1,8 +1,14 @@
 import { notFound } from 'next/navigation'
 import { getPayload } from 'payload'
 import config from '@payload-config'
+
 import RepoLayout from '@/components/repos/repo-layout'
 import type { RepoSummaryData } from '@/components/repos/repo-summary'
+import { getAuthSession } from '@/lib/server/auth-session'
+import {
+  loadInitialChatMessagesForRepoDetailPage,
+  loadRepositoryForRepoDetailPage,
+} from '@/lib/server/repo-detail-page-data'
 
 type Props = {
   params: Promise<{ id: string }>
@@ -10,25 +16,25 @@ type Props = {
 
 export default async function RepoDetailPage({ params }: Props) {
   const { id } = await params
-  const payload = await getPayload({ config })
 
-  let repo
-  try {
-    repo = await payload.findByID({
-      collection: 'repositories',
-      id: Number(id),
-      depth: 0,
-      overrideAccess: true,
-    })
-  } catch {
-    notFound()
-  }
+  const [payload, auth] = await Promise.all([getPayload({ config }), getAuthSession()])
 
+  const repo = await loadRepositoryForRepoDetailPage(payload, id)
   if (!repo) {
     notFound()
   }
 
   const summary = (repo.summary as RepoSummaryData) ?? null
+
+  const userId =
+    auth.isAuthenticated && auth.userId ? Number(auth.userId) : Number.NaN
+
+  const initialChatMessages = Number.isNaN(userId)
+    ? []
+    : await loadInitialChatMessagesForRepoDetailPage(payload, {
+        userId,
+        repoId: repo.id,
+      })
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -42,6 +48,9 @@ export default async function RepoDetailPage({ params }: Props) {
         initialStatus={repo.status}
         initialSummary={summary}
         initialProgress={repo.progress ?? 0}
+        initialIndexingError={repo.errorMessage ?? null}
+        isAuthenticated={auth.isAuthenticated}
+        initialChatMessages={initialChatMessages}
       />
     </div>
   )
