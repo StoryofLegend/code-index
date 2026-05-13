@@ -7,7 +7,7 @@ function buildUniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}@example.com`
 }
 
-async function authenticateFrontendUser(page: Page) {
+async function authenticateFrontendUser(page: Page): Promise<number> {
   const email = buildUniqueEmail('frontend-git-url')
   const password = 'Password1'
 
@@ -20,6 +20,33 @@ async function authenticateFrontendUser(page: Page) {
     data: { email, password },
   })
   expect(loginResponse.ok()).toBe(true)
+
+  const meResponse = await page.context().request.get(`${baseURL}/api/users/me`)
+  expect(meResponse.ok()).toBe(true)
+  const me = (await meResponse.json()) as { user?: { id?: number } }
+  const userId = me.user?.id
+  expect(typeof userId).toBe('number')
+
+  return userId as number
+}
+
+async function createRepositoryForUser(page: Page, userId: number): Promise<number> {
+  const suffix = Date.now()
+  const createResponse = await page.context().request.post(`${baseURL}/api/repositories`, {
+    data: {
+      githubUrl: `https://github.com/microsoft/TypeScript-${suffix}`,
+      owner: 'microsoft',
+      name: 'TypeScript',
+      status: 'pending',
+      progress: 0,
+      users: [userId],
+      createdBy: userId,
+    },
+  })
+  expect(createResponse.ok()).toBe(true)
+  const body = (await createResponse.json()) as { doc: { id: number } }
+
+  return body.doc.id
 }
 
 test.describe('Frontend', () => {
@@ -40,12 +67,24 @@ test.describe('Frontend', () => {
   })
 
   test('lets an authenticated user submit a public Git repository URL', async ({ page }) => {
-    await authenticateFrontendUser(page)
-    await page.route('https://api.github.com/repos/**', async (route) => {
+    const userId = await authenticateFrontendUser(page)
+    const repoId = await createRepositoryForUser(page, userId)
+
+    await page.route('**/api/repos', async (route) => {
+      if (route.request().method() !== 'POST') {
+        await route.continue()
+        return
+      }
+
       await route.fulfill({
-        status: 200,
+        status: 201,
         contentType: 'application/json',
-        body: '{"private":false}',
+        body: JSON.stringify({
+          id: repoId,
+          owner: 'microsoft',
+          name: 'TypeScript',
+          status: 'pending',
+        }),
       })
     })
 

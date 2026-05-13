@@ -82,7 +82,7 @@ async function sendWebhook(
 // ─── Given steps ──────────────────────────────────────────────────────────────
 
 Given(
-  'che ho avviato l\'indicizzazione di un repository pubblico e sono sulla pagina della repository',
+  "che ho avviato l'indicizzazione di un repository pubblico e sono sulla pagina della repository",
   async function (this: PlaywrightWorld) {
     await createAndNavigateToRepo(this)
 
@@ -92,7 +92,7 @@ Given(
 )
 
 Given(
-  'che ho avviato l\'indicizzazione di un repository pubblico e la clonazione è completata con successo',
+  "che ho avviato l'indicizzazione di un repository pubblico e la clonazione è completata con successo",
   async function (this: PlaywrightWorld) {
     const repoId = await createAndNavigateToRepo(this)
 
@@ -140,14 +140,13 @@ When(
 )
 
 When(
-  'il tempo totale del job di indicizzazione supera la soglia massima configurata per l\'ambiente',
+  "il tempo totale del job di indicizzazione supera la soglia massima configurata per l'ambiente",
   async function (this: PlaywrightWorld) {
     const repoId = (this as PlaywrightWorld & { repoId?: string }).repoId!
 
     await sendWebhook(this, repoId, {
       status: 'error',
-      error_message:
-        'Timeout raggiunto. Il repository è troppo grande per essere elaborato.',
+      error_message: 'Timeout raggiunto. Il repository è troppo grande per essere elaborato.',
     })
   },
 )
@@ -157,6 +156,9 @@ When(
 Then(
   'lo stato della repository risulta "pronto" e posso porre domande nella chat',
   async function (this: PlaywrightWorld) {
+    // Stepper shows "Pronto" then disappears after 2s delay
+    await expect(this.page.getByText('Pronto')).toBeVisible({ timeout: 10_000 })
+    // Stepper hides after terminal status
     await expect(this.page.getByText('Repository trovata')).toBeHidden({ timeout: 8_000 })
     await expect(this.page.getByPlaceholder('Scrivi una domanda sul codice…')).toBeVisible({
       timeout: 10_000,
@@ -175,7 +177,7 @@ Then(
 )
 
 Then(
-  'la chat contestuale non è disponibile finché il problema non viene risolto o l\'indicizzazione non viene riavviata',
+  "la chat contestuale non è disponibile finché il problema non viene risolto o l'indicizzazione non viene riavviata",
   async function (this: PlaywrightWorld) {
     const textarea = this.page.locator('textarea')
     if ((await textarea.count()) > 0) {
@@ -186,19 +188,16 @@ Then(
   },
 )
 
-Then('il sistema interrompe l\'operazione', async function (this: PlaywrightWorld) {
+Then("il sistema interrompe l'operazione", async function (this: PlaywrightWorld) {
   // Verified by the webhook call that sets status to error — no UI assertion needed here
 })
 
-Then(
-  'visualizzo un alert {string}',
-  async function (this: PlaywrightWorld, alertText: string) {
-    const expectedText = alertText.replace(/^Errore:\s*/, '')
-    const alert = this.page.getByRole('alert').filter({ hasText: expectedText }).first()
-    await expect(alert).toBeVisible({ timeout: 10_000 })
-    await expect(alert).toContainText(expectedText, { timeout: 10_000 })
-  },
-)
+Then('visualizzo un alert {string}', async function (this: PlaywrightWorld, alertText: string) {
+  const expectedText = alertText.replace(/^Errore:\s*/, '')
+  const alert = this.page.getByRole('alert').filter({ hasText: expectedText }).first()
+  await expect(alert).toBeVisible({ timeout: 10_000 })
+  await expect(alert).toContainText(expectedText, { timeout: 10_000 })
+})
 
 Then('la chat contestuale non è disponibile', async function (this: PlaywrightWorld) {
   const textarea = this.page.locator('textarea')

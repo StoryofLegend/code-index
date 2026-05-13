@@ -27,7 +27,12 @@ async function mockReposEndpoint(this: PlaywrightWorld, succeed: boolean) {
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({ id: 9999, owner: 'microsoft', name: 'TypeScript', status: 'pending' }),
+        body: JSON.stringify({
+          id: 9999,
+          owner: 'microsoft',
+          name: 'TypeScript',
+          status: 'pending',
+        }),
       })
     } else {
       await route.fulfill({

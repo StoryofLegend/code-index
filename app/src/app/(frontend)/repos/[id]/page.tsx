@@ -26,8 +26,7 @@ export default async function RepoDetailPage({ params }: Props) {
 
   const summary = (repo.summary as RepoSummaryData) ?? null
 
-  const userId =
-    auth.isAuthenticated && auth.userId ? Number(auth.userId) : Number.NaN
+  const userId = auth.isAuthenticated && auth.userId ? Number(auth.userId) : Number.NaN
 
   const initialChatMessages = Number.isNaN(userId)
     ? []

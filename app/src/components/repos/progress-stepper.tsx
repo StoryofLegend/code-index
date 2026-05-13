@@ -11,13 +11,7 @@ type StepKey = 'pending' | 'cloning' | 'summarizing' | 'embedding' | 'ready'
 
 type StepState = 'waiting' | 'active' | 'done'
 
-const STATUS_ORDER: RepoStatus[] = [
-  'pending',
-  'cloning',
-  'summarizing',
-  'embedding',
-  'ready',
-]
+const STATUS_ORDER: RepoStatus[] = ['pending', 'cloning', 'summarizing', 'embedding', 'ready']
 
 const STEP_LABELS: Record<StepKey, string> = {
   pending: 'Repository trovata',
@@ -32,6 +26,7 @@ const STEPS: StepKey[] = ['pending', 'cloning', 'summarizing', 'embedding', 'rea
 export function stepStateFromStatus(currentStatus: RepoStatus, stepKey: StepKey): StepState {
   if (currentStatus === 'error') {
     const stepIndex = STEPS.indexOf(stepKey)
+    // We only know for sure the flow started, so keep the first step done.
     return stepIndex === 0 ? 'done' : 'waiting'
   }
 
@@ -60,6 +55,9 @@ type ProgressStepperProps = {
   onStatusChange?: (status: RepoStatus, details?: { errorMessage?: string }) => void
 }
 
+const TERMINAL_STATUSES = new Set<RepoStatus>(['ready', 'error'])
+const HIDDEN_INITIAL_STATUSES = new Set<RepoStatus>(['ready'])
+
 function clampProgress(value: number): number {
   return Math.min(100, Math.max(0, value))
 }
@@ -75,6 +73,7 @@ export default function ProgressStepper({
   const [status, setStatus] = useState<RepoStatus>(initialStatus)
   const [embeddingProgress, setEmbeddingProgress] = useState<number>(clampProgress(initialProgress))
   const [errorMessage, setErrorMessage] = useState<string>('')
+  const [visible, setVisible] = useState(!HIDDEN_INITIAL_STATUSES.has(initialStatus))
 
   useEffect(() => {
     if (initialSummary && onSummaryReceived) {
@@ -83,7 +82,7 @@ export default function ProgressStepper({
   }, [initialSummary, onSummaryReceived])
 
   useEffect(() => {
-    if (initialStatus === 'ready' || initialStatus === 'error') return
+    if (TERMINAL_STATUSES.has(initialStatus)) return
 
     const source = new EventSource(`/api/repos/${repoId}/progress`)
 
@@ -107,8 +106,12 @@ export default function ProgressStepper({
         setErrorMessage(data.errorMessage)
       }
 
-      if (data.status === 'ready' || data.status === 'error') {
+      if (TERMINAL_STATUSES.has(data.status)) {
         source.close()
+        if (data.status === 'ready') {
+          // Brief delay so user sees the terminal state before stepper hides.
+          setTimeout(() => setVisible(false), 2000)
+        }
       }
     })
 
@@ -120,6 +123,8 @@ export default function ProgressStepper({
       source.close()
     }
   }, [repoId, initialStatus, onSummaryReceived, onStatusChange])
+
+  if (!visible) return null
 
   return (
     <div className="space-y-4">

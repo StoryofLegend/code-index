@@ -30,22 +30,38 @@ export default function RepoLayout({
 }: RepoLayoutProps) {
   const [summary, setSummary] = useState<RepoSummaryData | null>(initialSummary)
   const [repoStatus, setRepoStatus] = useState<RepoStatus>(initialStatus)
+  const [showIndexingStepper, setShowIndexingStepper] = useState(
+    initialStatus === 'pending' ||
+      initialStatus === 'cloning' ||
+      initialStatus === 'summarizing' ||
+      initialStatus === 'embedding',
+  )
   const [indexingErrorDetail, setIndexingErrorDetail] = useState<string | null>(
     initialStatus === 'error' ? (initialIndexingError ?? null) : null,
   )
 
-  const handleIndexingStatus = useCallback((status: RepoStatus, details?: { errorMessage?: string }) => {
-    setRepoStatus(status)
-    if (status === 'error' && details?.errorMessage) {
-      setIndexingErrorDetail(details.errorMessage)
-    }
-  }, [])
+  const handleIndexingStatus = useCallback(
+    (status: RepoStatus, details?: { errorMessage?: string }) => {
+      setRepoStatus(status)
 
-  const indexingInProgress =
-    repoStatus === 'pending' ||
-    repoStatus === 'cloning' ||
-    repoStatus === 'summarizing' ||
-    repoStatus === 'embedding'
+      if (status === 'error' && details?.errorMessage) {
+        setIndexingErrorDetail(details.errorMessage)
+      }
+
+      if (status === 'ready') {
+        setTimeout(() => setShowIndexingStepper(false), 2000)
+        return
+      }
+
+      setShowIndexingStepper(
+        status === 'pending' ||
+          status === 'cloning' ||
+          status === 'summarizing' ||
+          status === 'embedding',
+      )
+    },
+    [],
+  )
 
   const chatDisabledHint =
     repoStatus === 'error'
@@ -61,7 +77,7 @@ export default function RepoLayout({
 
       <section>
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Chat</h2>
-        {repoStatus === 'ready' ? (
+        {repoStatus === 'ready' && !showIndexingStepper ? (
           <RepoChatPanel
             repoId={repoId}
             isAuthenticated={isAuthenticated}
@@ -73,11 +89,13 @@ export default function RepoLayout({
               <Alert variant="destructive" className="mb-4">
                 <AlertDescription>
                   <span className="font-semibold">Repository non interrogabile. </span>
-                  {indexingErrorDetail ?? initialIndexingError ?? 'Indicizzazione in errore o non completata.'}
+                  {indexingErrorDetail ??
+                    initialIndexingError ??
+                    'Indicizzazione in errore o non completata.'}
                 </AlertDescription>
               </Alert>
             )}
-            {indexingInProgress && (
+            {showIndexingStepper && (
               <ProgressStepper
                 repoId={repoId}
                 initialStatus={initialStatus}
