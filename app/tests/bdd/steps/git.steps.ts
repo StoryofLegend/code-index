@@ -10,10 +10,15 @@ async function authenticateUser(this: PlaywrightWorld) {
   const email = buildUniqueEmail('git-url')
   const password = 'Password1'
 
-  const createResponse = await this.context.request.post(`${this.baseURL}/api/auth/register`, {
+  const createResponse = await this.context.request.post(`${this.baseURL}/api/users`, {
     data: { email, password },
   })
   expect(createResponse.ok()).toBe(true)
+
+  const loginResponse = await this.context.request.post(`${this.baseURL}/api/users/login`, {
+    data: { email, password },
+  })
+  expect(loginResponse.ok()).toBe(true)
 }
 
 async function mockReposEndpoint(this: PlaywrightWorld, succeed: boolean) {
