@@ -172,19 +172,21 @@ Per la specifica dettagliata di endpoint, payload e formato delle response veder
 ### 5.2 `ChatSessions`
 
 
-| Campo      | Tipo               | Note       |
-| ---------- | ------------------ | ---------- |
-| `repo`     | rel → Repositories |            |
-| `user`     | rel → Users        |            |
+| Campo      | Tipo               | Note |
+| ---------- | ------------------ | ---- |
+| `repo`     | rel → Repositories |      |
+| `user`     | rel → Users        |      |
+| `title`    | text (opzionale)   | Titolo thread (es. da prima domanda); utile con più chat per repo |
 | `messages` | array              | Vedi sotto |
 
+**MVP:** al massimo **una** sessione per coppia `(utente, repository)`; in evoluzione si potranno avere più sessioni per repo mantenendo lo stesso schema (rimuovendo il vincolo di unicità lato applicazione/DB).
 
 Ogni elemento di `messages`:
 
 
 | Campo     | Tipo  | Note                                                                 |
 | --------- | ----- | -------------------------------------------------------------------- |
-| `role`    | enum  | `user                                                                |
+| `role`    | enum  | `user` \| `assistant`                                                |
 | `content` | text  |                                                                      |
 | `sources` | array | `{ filePath, startLine, endLine }` — solo per i messaggi `assistant` |
 

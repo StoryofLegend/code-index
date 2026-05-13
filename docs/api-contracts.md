@@ -149,7 +149,7 @@ Content-Type: application/json
 }
 ```
 
-> `sessionId` è opzionale alla prima chiamata; se assente, Next.js crea una nuova `ChatSession` su Payload e restituisce l'id nella risposta (da persistere lato client per i turni successivi).
+> `sessionId` è opzionale alla prima chiamata; se assente, Next.js ottiene o crea l’unica `ChatSession` per la coppia `(utente, repository)` su Payload (comportamento **get-or-create** in MVP) e restituisce l’id nella risposta (header `x-chat-session-id` e/o metadati stream, da persistere lato client per i turni successivi quando saranno supportate più sessioni).
 
 **Response**
 
@@ -157,7 +157,7 @@ Stream SSE in formato Vercel AI SDK (token per token). Next.js salva il messaggi
 
 **Note**
 - L'autenticazione dell'utente è gestita da Payload; richieste non autenticate ricevono `401`.
-- La `ChatSession` viene creata con `repo` e `user` se non esiste già.
+- In **MVP** esiste al più una `ChatSession` per `(user, repo)`; la creazione è in pratica **get-or-create** (vedi nota su `sessionId` sopra). Con il supporto a più chat per repository, la stessa API potrà creare sessioni aggiuntive quando `sessionId` è assente o non noto.
 
 ---
 
