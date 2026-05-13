@@ -13,7 +13,7 @@ pip install -r requirements.txt
 ## Avvio locale
 
 ```bash
-python -m uvicorn main:app --reload
+python -m uvicorn main:app --reload --env-file .env
 ```
 
 ## Struttura
