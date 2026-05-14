@@ -13,6 +13,10 @@ export function apiErrorToMessage(code: string): string {
       return 'URL non valido. Usa il formato https://github.com/utente/repo'
     case 'repository_not_found':
       return 'Repository non trovata o non pubblica'
+    case 'repository_limit_exceeded':
+      return 'Hai raggiunto il numero massimo di repository indicizzabili.'
+    case 'repository_size_limit_exceeded':
+      return 'Repository troppo grande per essere indicizzata.'
     default:
       return "Errore durante l'analisi. Riprova."
   }

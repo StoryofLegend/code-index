@@ -14,6 +14,18 @@ describe('apiErrorToMessage', () => {
     )
   })
 
+  it("mappa 'repository_limit_exceeded' al messaggio italiano corretto", () => {
+    expect(apiErrorToMessage('repository_limit_exceeded')).toBe(
+      'Hai raggiunto il numero massimo di repository indicizzabili.',
+    )
+  })
+
+  it("mappa 'repository_size_limit_exceeded' al messaggio italiano corretto", () => {
+    expect(apiErrorToMessage('repository_size_limit_exceeded')).toBe(
+      'Repository troppo grande per essere indicizzata.',
+    )
+  })
+
   it('restituisce il messaggio di fallback per un codice sconosciuto', () => {
     expect(apiErrorToMessage('unknown_error')).toBe("Errore durante l'analisi. Riprova.")
   })
