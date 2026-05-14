@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from uuid import uuid4
 from typing import Iterator, Protocol
 
 import chromadb
@@ -57,18 +58,32 @@ class ChromaEmbeddingService:
                 progress_callback(100)
             return 0
 
-        collection = self._get_or_create_collection(repo_id)
+        final_collection_name = _collection_name(repo_id)
+        temporary_collection_name = _temporary_collection_name(repo_id)
+        collection = self._get_or_create_collection_by_name(temporary_collection_name)
         total = len(chunks)
         written = 0
+        promoted = False
 
-        for batch in _batched(chunks, self._batch_size):
-            ids, documents, metadatas = _prepare_batch(batch, batch_offset=written)
-            collection.upsert(ids=ids, documents=documents, metadatas=metadatas)
-            written += len(batch)
+        try:
+            for batch in _batched(chunks, self._batch_size):
+                ids, documents, metadatas = _prepare_batch(batch, batch_offset=written)
+                collection.upsert(ids=ids, documents=documents, metadatas=metadatas)
+                written += len(batch)
 
-            if progress_callback:
-                pct = min(99, int(written / total * 100))
-                progress_callback(pct)
+                if progress_callback:
+                    pct = min(99, int(written / total * 100))
+                    progress_callback(pct)
+
+            self._replace_collection(
+                temporary_collection=collection,
+                temporary_name=temporary_collection_name,
+                final_name=final_collection_name,
+            )
+            promoted = True
+        finally:
+            if not promoted:
+                self._delete_collection_if_exists(temporary_collection_name)
 
         if progress_callback:
             progress_callback(100)
@@ -76,17 +91,36 @@ class ChromaEmbeddingService:
         logger.info(
             "Wrote %d chunks to ChromaDB collection %s",
             written,
-            _collection_name(repo_id),
+            final_collection_name,
         )
         return written
 
-    def _get_or_create_collection(self, repo_id: str) -> Collection:
-        name = _collection_name(repo_id)
+    def _get_or_create_collection_by_name(self, name: str) -> Collection:
         return self._client.get_or_create_collection(
             name=name,
             embedding_function=self._embedding_function,
             metadata={"hnsw:space": "cosine"},
         )
+
+    def _replace_collection(
+        self,
+        temporary_collection: Collection,
+        temporary_name: str,
+        final_name: str,
+    ) -> None:
+        self._delete_collection_if_exists(final_name)
+        temporary_collection.modify(name=final_name)
+        logger.info(
+            "Promoted ChromaDB collection %s to %s",
+            temporary_name,
+            final_name,
+        )
+
+    def _delete_collection_if_exists(self, name: str) -> None:
+        try:
+            self._client.delete_collection(name=name)
+        except Exception as error:
+            logger.debug("ChromaDB collection %s was not deleted: %s", name, error)
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -96,6 +130,12 @@ def _collection_name(repo_id: str) -> str:
     safe = "".join(c if c.isalnum() else "-" for c in str(repo_id))
     safe = safe.strip("-")[:50]
     return f"{CHROMA_COLLECTION_PREFIX}{safe}"
+
+
+def _temporary_collection_name(repo_id: str) -> str:
+    safe = "".join(c if c.isalnum() else "-" for c in str(repo_id))
+    safe = safe.strip("-")[:38] or "repo"
+    return f"tmp-{safe}-{uuid4().hex[:8]}"
 
 
 def _prepare_batch(

@@ -70,7 +70,7 @@ class PrepareBatchTests(unittest.TestCase):
 
 
 class ChromaEmbeddingServiceTests(unittest.TestCase):
-    def _build_service(self) -> tuple[ChromaEmbeddingService, MagicMock]:
+    def _build_service_with_client(self) -> tuple[ChromaEmbeddingService, MagicMock, MagicMock]:
         import chromadb
 
         mock_collection = MagicMock()
@@ -83,6 +83,10 @@ class ChromaEmbeddingServiceTests(unittest.TestCase):
             embedding_function=mock_ef,
             batch_size=2,
         )
+        return service, mock_collection, mock_client
+
+    def _build_service(self) -> tuple[ChromaEmbeddingService, MagicMock]:
+        service, mock_collection, _ = self._build_service_with_client()
         return service, mock_collection
 
     def test_returns_zero_and_calls_progress_100_for_empty_chunks(self) -> None:
@@ -121,3 +125,16 @@ class ChromaEmbeddingServiceTests(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             service.embed_and_store("repo-1", chunks)
+
+    def test_upsert_failure_deletes_temporary_collection_without_promoting(self) -> None:
+        service, mock_collection, mock_client = self._build_service_with_client()
+        mock_collection.upsert.side_effect = RuntimeError("chroma down")
+        chunks = (_make_chunk(),)
+
+        with self.assertRaises(RuntimeError):
+            service.embed_and_store("repo-1", chunks)
+
+        temporary_name = mock_client.get_or_create_collection.call_args.kwargs["name"]
+        self.assertNotEqual(temporary_name, _collection_name("repo-1"))
+        mock_collection.modify.assert_not_called()
+        mock_client.delete_collection.assert_called_once_with(name=temporary_name)

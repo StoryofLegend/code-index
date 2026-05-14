@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import sys
+import shutil
+import time
 import unittest
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parent
 SRC_DIR = TESTS_ROOT.parent / 'src'
+TEST_ARTIFACTS_DIR = TESTS_ROOT / '.tmp'
 
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -17,6 +20,11 @@ from codeindex_rag.indexing.models import (
     RepositorySummaryContext,
 )
 from codeindex_rag.indexing.pipeline import RepositoryIndexingPipeline
+from codeindex_rag.indexing.security import (
+    IndexingLimitExceeded,
+    IndexingLimits,
+    IndexingTimeoutExceeded,
+)
 
 
 class RecordingWebhookClient:
@@ -262,6 +270,21 @@ class FailingEmbeddingService:
     def embed_and_store(self, repo_id, chunks, progress_callback=None):
         raise RuntimeError("chroma unavailable")
 
+
+class StaticClonedRepositoryProvider:
+    def __init__(self, repository: ClonedRepository) -> None:
+        self._repository = repository
+
+    def clone(self, job: IndexingJob) -> ClonedRepository:
+        return self._repository
+
+
+class SlowChunkingService:
+    def build_chunks(self, job, repository):
+        time.sleep(0.02)
+        return ()
+
+
 class FullPipelineTests(unittest.TestCase):
     """Testa il flusso completo cloning→summary→chunking→embedding→ready."""
 
@@ -305,6 +328,65 @@ class FullPipelineTests(unittest.TestCase):
         last_event = webhook_client.events[-1]
         self.assertEqual(last_event[0], "error")
         self.assertIn("Embedding failed", last_event[1]["error_message"])
+
+    def test_run_blocks_repository_when_indexable_bytes_limit_is_exceeded(self) -> None:
+        webhook_client = RecordingWebhookClient()
+
+        temp_root = TEST_ARTIFACTS_DIR / "pipeline-security-test"
+        shutil.rmtree(temp_root, ignore_errors=True)
+        temp_root.mkdir(parents=True, exist_ok=True)
+
+        try:
+            repository_path = temp_root / "repo"
+            source_path = repository_path / "src" / "large.py"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text("x" * 16, encoding="utf-8")
+            cloned_repository = ClonedRepository(
+                job_id="job-99",
+                workspace_path=temp_root,
+                repository_path=repository_path,
+                commit_sha="abc123def456",
+                indexable_files=(source_path,),
+            )
+            pipeline = RepositoryIndexingPipeline(
+                git_provider=StaticClonedRepositoryProvider(cloned_repository),
+                webhook_client=webhook_client,
+                limits=IndexingLimits(max_indexable_bytes=8),
+            )
+
+            with self.assertRaises(IndexingLimitExceeded):
+                pipeline.run(self._build_job())
+        finally:
+            shutil.rmtree(temp_root, ignore_errors=True)
+
+        self.assertEqual(webhook_client.events[0][0], "cloning")
+        self.assertEqual(webhook_client.events[-1][0], "error")
+        self.assertEqual(
+            webhook_client.events[-1][1]["error_message"],
+            "Repository troppo grande: i file indicizzabili superano il limite configurato.",
+        )
+
+    def test_run_sends_controlled_error_when_timeout_is_exceeded(self) -> None:
+        webhook_client = RecordingWebhookClient()
+
+        pipeline = RepositoryIndexingPipeline(
+            git_provider=SuccessfulGitProvider(),
+            webhook_client=webhook_client,
+            summary_context_builder=StaticSummaryContextBuilder(),
+            summary_generator=SuccessfulSummaryGenerator(),
+            chunking_service=SlowChunkingService(),
+            limits=IndexingLimits(timeout_seconds=0.001),
+        )
+
+        with self.assertRaises(IndexingTimeoutExceeded):
+            pipeline.run(self._build_job())
+
+        self.assertEqual(webhook_client.events[-1][0], "error")
+        self.assertEqual(
+            webhook_client.events[-1][1]["error_message"],
+            "Timeout raggiunto. Il repository è troppo grande per essere elaborato.",
+        )
+        self.assertNotIn("ready", [event[0] for event in webhook_client.events])
 
     def _build_job(self):
         return IndexingJob(
