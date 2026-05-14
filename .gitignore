@@ -8,3 +8,4 @@
 /rag/chroma_db/
 rag/.env
 .pnpm-store
+/rag/.tmp/
