@@ -73,6 +73,7 @@ Quando c’è una run di indicizzazione attiva, la risposta può includere `inde
 ```
 
 **Note**
+
 - Il redirect alla pagina `/repos/[id]` avviene lato client in base allo `status` ricevuto.
 - La validazione dell'URL e la verifica di accessibilità pubblica avvengono prima di scrivere su Payload (vedi `gitValidation.ts`).
 - In caso di repo già esistente, Next.js aggiunge sempre l'utente corrente a `users` se non presente.
@@ -123,6 +124,7 @@ data: {"status": "error", "errorMessage": "Clone failed: repository not found"}
 ```
 
 **Note**
+
 - Il campo `progress` (0–100) è significativo solo durante la fase `embedding`.
 - `commitId` viene incluso a partire dalla fase `summarizing` (popolato dal RAG service via webhook).
 - La connessione SSE può essere chiusa dal client quando riceve `status: ready` o `status: error`.
@@ -149,15 +151,16 @@ Content-Type: application/json
 }
 ```
 
-> `sessionId` è opzionale alla prima chiamata; se assente, Next.js crea una nuova `ChatSession` su Payload e restituisce l'id nella risposta (da persistere lato client per i turni successivi).
+> `sessionId` è opzionale alla prima chiamata; se assente, Next.js ottiene o crea l’unica `ChatSession` per la coppia `(utente, repository)` su Payload (comportamento **get-or-create** in MVP) e restituisce l’id nella risposta (header `x-chat-session-id` e/o metadati stream, da persistere lato client per i turni successivi quando saranno supportate più sessioni).
 
 **Response**
 
 Stream SSE in formato Vercel AI SDK (token per token). Next.js salva il messaggio `assistant` completo (con i `sources` ricevuti dal RAG service) nella `ChatSession` al termine dello stream.
 
 **Note**
+
 - L'autenticazione dell'utente è gestita da Payload; richieste non autenticate ricevono `401`.
-- La `ChatSession` viene creata con `repo` e `user` se non esiste già.
+- In **MVP** esiste al più una `ChatSession` per `(user, repo)`; la creazione è in pratica **get-or-create** (vedi nota su `sessionId` sopra). Con il supporto a più chat per repository, la stessa API potrà creare sessioni aggiuntive quando `sessionId` è assente o non noto.
 
 ---
 
@@ -203,6 +206,7 @@ Content-Type: application/json
 ```
 
 **Note**
+
 - `webhook_secret` è una stringa condivisa (variabile d'ambiente) usata dal RAG service per firmare le chiamate webhook e da Next.js per verificarle.
 - La transizione a `cloning` avviene quando il RAG notifica l’inizio lavori tramite webhook.
 
@@ -222,9 +226,7 @@ Content-Type: application/json
 ```json
 {
   "repo_id": "payload_repo_id",
-  "messages": [
-    { "role": "user", "content": "Come funziona l'autenticazione?" }
-  ]
+  "messages": [{ "role": "user", "content": "Come funziona l'autenticazione?" }]
 }
 ```
 
@@ -247,6 +249,7 @@ data: [
 ```
 
 **Note**
+
 - Il RAG service filtra i chunk per `repo_id` su ChromaDB prima del retrieval.
 - Next.js legge l'evento `sources` per salvarli nel messaggio `assistant` della `ChatSession`.
 
@@ -283,7 +286,7 @@ Se il documento **non** ha `indexRunId` (dati pre-migrazione), le notifiche senz
 
 **Campi aggiuntivi per fase `summarizing`**
 
-Inviato quando il clone è *completato* e la generazione del resoconto sta iniziando. Il `commit_id` (SHA HEAD) è già noto in questo momento.
+Inviato quando il clone è _completato_ e la generazione del resoconto sta iniziando. Il `commit_id` (SHA HEAD) è già noto in questo momento.
 
 ```json
 {
@@ -296,7 +299,7 @@ Inviato quando il clone è *completato* e la generazione del resoconto sta inizi
 
 **Campi aggiuntivi per fase `embedding`**
 
-Inviato quando la fase di summarizing è *completata* e l'embedding sta iniziando. È in questo momento che `summary` è disponibile — Next.js lo persiste su Payload e il resoconto diventa visibile all'utente (reveal progressivo) senza attendere il completamento degli embedding.
+Inviato quando la fase di summarizing è _completata_ e l'embedding sta iniziando. È in questo momento che `summary` è disponibile — Next.js lo persiste su Payload e il resoconto diventa visibile all'utente (reveal progressivo) senza attendere il completamento degli embedding.
 
 ```json
 {
@@ -350,6 +353,7 @@ Se `index_run_id` non è valido per la run corrente, il corpo è `{ "ok": true, 
 ```
 
 **Note**
+
 - Agli eventi non terminali, Next.js aggiorna `lastIndexHeartbeatAt` e ricalcola `indexLeaseUntil` (now + `INDEX_LEASE_MS`). Su `ready` o `error` azzera i campi di run attiva (`indexRunId`, `indexStartedAt`, `indexLeaseUntil`).
 - Il `summary` viene inviato nella fase `summarizing` così che il resoconto sia visibile all'utente prima del completamento degli embedding (reveal progressivo).
 - `progress` è rilevante solo durante la fase `embedding` (0–100); nelle altre fasi vale `0`.
