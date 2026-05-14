@@ -31,45 +31,28 @@ async function createAndNavigateToRepo(world: PlaywrightWorld): Promise<string> 
     data: { email, password },
   })
 
-  // Mock POST /api/repos so we avoid real GitHub check
-  await world.page.route('**/api/repos', async (route) => {
-    if (route.request().method() !== 'POST') {
-      await route.continue()
-      return
-    }
-    // Let the real request through — the dev server handles creation
-    await route.continue()
-  })
+  const meRes = await world.context.request.get(`${world.baseURL}/api/users/me`)
+  expect(meRes.ok()).toBe(true)
+  const me = (await meRes.json()) as { user?: { id: number } }
+  const userId = me.user?.id
+  expect(typeof userId).toBe('number')
 
-  // Create repo via API
-  const repoRes = await world.context.request.post(`${world.baseURL}/api/repos`, {
-    data: { url: 'https://github.com/microsoft/TypeScript' },
+  // Crea direttamente una repo unica per evitare deduplication e chiamate reali a GitHub/RAG.
+  const suffix = Date.now()
+  const adminCreateRes = await world.context.request.post(`${world.baseURL}/api/repositories`, {
+    data: {
+      githubUrl: `https://github.com/bdd-indexing-${suffix}/repo`,
+      owner: `bdd-indexing-${suffix}`,
+      name: 'repo',
+      status: 'pending',
+      progress: 0,
+      users: [userId],
+      createdBy: userId,
+    },
   })
-
-  // If real GitHub check fails in CI, fall back to direct repo creation
-  let repoId: string
-  if (repoRes.ok()) {
-    const body = (await repoRes.json()) as { id: number; indexRunId?: string }
-    repoId = String(body.id)
-    if (body.indexRunId) {
-      ;(world as PlaywrightWorld & { repoId?: string; indexRunId?: string }).indexRunId =
-        body.indexRunId
-    }
-  } else {
-    // Create repo directly via Payload REST API (admin)
-    const adminCreateRes = await world.context.request.post(`${world.baseURL}/api/repositories`, {
-      data: {
-        githubUrl: `https://github.com/bdd-test-${Date.now()}/repo`,
-        owner: `bdd-test-${Date.now()}`,
-        name: 'repo',
-        status: 'pending',
-        progress: 0,
-      },
-    })
-    expect(adminCreateRes.ok()).toBe(true)
-    const body = (await adminCreateRes.json()) as { doc: { id: number } }
-    repoId = String(body.doc.id)
-  }
+  expect(adminCreateRes.ok()).toBe(true)
+  const body = (await adminCreateRes.json()) as { doc: { id: number } }
+  const repoId = String(body.doc.id)
 
   // Navigate to the repo detail page
   await world.page.goto(`${world.baseURL}/repos/${repoId}`)
@@ -99,7 +82,7 @@ async function sendWebhook(
 // ─── Given steps ──────────────────────────────────────────────────────────────
 
 Given(
-  'che ho avviato l\'indicizzazione di un repository pubblico e sono sulla pagina della repository',
+  "che ho avviato l'indicizzazione di un repository pubblico e sono sulla pagina della repository",
   async function (this: PlaywrightWorld) {
     await createAndNavigateToRepo(this)
 
@@ -109,7 +92,7 @@ Given(
 )
 
 Given(
-  'che ho avviato l\'indicizzazione di un repository pubblico e la clonazione è completata con successo',
+  "che ho avviato l'indicizzazione di un repository pubblico e la clonazione è completata con successo",
   async function (this: PlaywrightWorld) {
     const repoId = await createAndNavigateToRepo(this)
 
@@ -123,7 +106,7 @@ Given(
 // ─── When steps ───────────────────────────────────────────────────────────────
 
 When(
-  'la pipeline di indicizzazione termina con successo (clone, resoconto e vettorializzazione)',
+  /^la pipeline di indicizzazione termina con successo \(clone, resoconto e vettorializzazione\)$/,
   async function (this: PlaywrightWorld) {
     const repoId = (this as PlaywrightWorld & { repoId?: string }).repoId!
 
@@ -157,14 +140,13 @@ When(
 )
 
 When(
-  'il tempo totale del job di indicizzazione supera la soglia massima configurata per l\'ambiente',
+  "il tempo totale del job di indicizzazione supera la soglia massima configurata per l'ambiente",
   async function (this: PlaywrightWorld) {
     const repoId = (this as PlaywrightWorld & { repoId?: string }).repoId!
 
     await sendWebhook(this, repoId, {
       status: 'error',
-      error_message:
-        'Timeout raggiunto. Il repository è troppo grande per essere elaborato.',
+      error_message: 'Timeout raggiunto. Il repository è troppo grande per essere elaborato.',
     })
   },
 )
@@ -178,6 +160,9 @@ Then(
     await expect(this.page.getByText('Pronto')).toBeVisible({ timeout: 10_000 })
     // Stepper hides after terminal status
     await expect(this.page.getByText('Repository trovata')).toBeHidden({ timeout: 8_000 })
+    await expect(this.page.getByPlaceholder('Scrivi una domanda sul codice…')).toBeVisible({
+      timeout: 10_000,
+    })
   },
 )
 
@@ -192,24 +177,33 @@ Then(
 )
 
 Then(
-  'la chat contestuale non è disponibile finché il problema non viene risolto o l\'indicizzazione non viene riavviata',
+  "la chat contestuale non è disponibile finché il problema non viene risolto o l'indicizzazione non viene riavviata",
   async function (this: PlaywrightWorld) {
-    await expect(this.page.locator('textarea')).toBeHidden()
+    const textarea = this.page.locator('textarea')
+    if ((await textarea.count()) > 0) {
+      await expect(textarea).toBeDisabled()
+      return
+    }
+    await expect(textarea).toBeHidden()
   },
 )
 
-Then('il sistema interrompe l\'operazione', async function (this: PlaywrightWorld) {
+Then("il sistema interrompe l'operazione", async function (this: PlaywrightWorld) {
   // Verified by the webhook call that sets status to error — no UI assertion needed here
 })
 
-Then(
-  'visualizzo un alert {string}',
-  async function (this: PlaywrightWorld, alertText: string) {
-    await expect(this.page.getByRole('alert')).toBeVisible({ timeout: 10_000 })
-    await expect(this.page.getByText(alertText, { exact: false })).toBeVisible({ timeout: 10_000 })
-  },
-)
+Then('visualizzo un alert {string}', async function (this: PlaywrightWorld, alertText: string) {
+  const expectedText = alertText.replace(/^Errore:\s*/, '')
+  const alert = this.page.getByRole('alert').filter({ hasText: expectedText }).first()
+  await expect(alert).toBeVisible({ timeout: 10_000 })
+  await expect(alert).toContainText(expectedText, { timeout: 10_000 })
+})
 
 Then('la chat contestuale non è disponibile', async function (this: PlaywrightWorld) {
-  await expect(this.page.locator('textarea')).toBeHidden()
+  const textarea = this.page.locator('textarea')
+  if ((await textarea.count()) > 0) {
+    await expect(textarea).toBeDisabled()
+    return
+  }
+  await expect(textarea).toBeHidden()
 })

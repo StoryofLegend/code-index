@@ -76,8 +76,6 @@ flowchart TD
     RAGService -->|"streaming response"| NextApp
 ```
 
-
-
 ### 3.1 Next.js + Payload CMS
 
 **Responsabilità:**
@@ -134,7 +132,6 @@ Per la specifica dettagliata di endpoint, payload e formato delle response veder
 | RAG → Next.js (risposta chat)                | SSE streaming             | Next.js fa da proxy verso il browser                            |
 | Next.js → Browser (risposta chat)            | SSE streaming             | Vercel AI SDK (`streamText`) — token per token                  |
 
-
 **Nota sul browser chiuso durante l'indicizzazione:** il processo RAG è completamente indipendente dal browser. I webhook aggiornano Payload anche se nessun client è connesso. Alla riapertura del sito, l'utente trova lo stato corrente nel DB e la connessione SSE si reinizializza da lì.
 
 ---
@@ -143,27 +140,26 @@ Per la specifica dettagliata di endpoint, payload e formato delle response veder
 
 ### 5.1 `Repositories`
 
-
-| Campo          | Tipo                    | Note                                                                          |
-| -------------- | ----------------------- | ----------------------------------------------------------------------------- |
-| `githubUrl`    | text                    | URL completo, usato per deduplication                                         |
-| `owner`        | text                    | Estratto dall'URL (`github.com/{owner}/{name}`)                               |
-| `name`         | text                    | Estratto dall'URL                                                             |
-| `commitId`     | text                    | SHA del commit HEAD al momento del clone                                      |
-| `status`       | enum                    | `pending \| cloning \| summarizing \| embedding \| ready \| error`            |
-| `progress`     | number                  | 0–100, per la progress bar nella fase di embedding                            |
-| `summary`      | JSON                    | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point |
-| `errorMessage` | text                    | Opzionale, popolato in caso di errore                                         |
-| `indexRunId`  | text                    | Id della run attiva; ripetuto in RAG e webhook; azzerato a fine run (`ready` / `error`) |
-| `indexStartedAt` | date                 | Inizio run corrente                                                            |
-| `indexLeaseUntil` | date              | Se `now` supera questa data e la run è ancora in corso, la run è considerata stale |
-| `lastIndexHeartbeatAt` | date         | Ultimo webhook accettato (rinnova la lease)                                    |
-| `indexAttempts` | number              | Contatore run avviate (creazione o restart dopo errore/stale)                 |
-| `createdBy`    | rel → Users             | Chi ha avviato l'indicizzazione                                               |
-| `users`        | rel → Users (hasMany)   | Tutti gli utenti che hanno aggiunto questa repo alla propria lista            |
-
+| Campo                  | Tipo                  | Note                                                                                    |
+| ---------------------- | --------------------- | --------------------------------------------------------------------------------------- |
+| `githubUrl`            | text                  | URL completo, usato per deduplication                                                   |
+| `owner`                | text                  | Estratto dall'URL (`github.com/{owner}/{name}`)                                         |
+| `name`                 | text                  | Estratto dall'URL                                                                       |
+| `commitId`             | text                  | SHA del commit HEAD al momento del clone                                                |
+| `status`               | enum                  | `pending \| cloning \| summarizing \| embedding \| ready \| error`                      |
+| `progress`             | number                | 0–100, per la progress bar nella fase di embedding                                      |
+| `summary`              | JSON                  | Resoconto generato dall'LLM: linguaggi, architettura, dipendenze, entry point           |
+| `errorMessage`         | text                  | Opzionale, popolato in caso di errore                                                   |
+| `indexRunId`           | text                  | Id della run attiva; ripetuto in RAG e webhook; azzerato a fine run (`ready` / `error`) |
+| `indexStartedAt`       | date                  | Inizio run corrente                                                                     |
+| `indexLeaseUntil`      | date                  | Se `now` supera questa data e la run è ancora in corso, la run è considerata stale      |
+| `lastIndexHeartbeatAt` | date                  | Ultimo webhook accettato (rinnova la lease)                                             |
+| `indexAttempts`        | number                | Contatore run avviate (creazione o restart dopo errore/stale)                           |
+| `createdBy`            | rel → Users           | Chi ha avviato l'indicizzazione                                                         |
+| `users`                | rel → Users (hasMany) | Tutti gli utenti che hanno aggiunto questa repo alla propria lista                      |
 
 **Note:**
+
 - `commitId` viene aggiornato dal RAG service quando aggiorna lo status a `summarizing`.
 - `users` viene popolato al momento della creazione (con `createdBy`) e ogni volta che un utente arriva su una repo già esistente tramite la homepage: se non è già presente nell'array, viene aggiunto.
 - Deduplicazione: niente secondo `POST /index` se l’indicizzazione è già in corso con run valida; nuova run solo con repo `error`, run stale, o (repo nuova) alla creazione.
@@ -171,23 +167,22 @@ Per la specifica dettagliata di endpoint, payload e formato delle response veder
 
 ### 5.2 `ChatSessions`
 
+| Campo      | Tipo               | Note                                                              |
+| ---------- | ------------------ | ----------------------------------------------------------------- |
+| `repo`     | rel → Repositories |                                                                   |
+| `user`     | rel → Users        |                                                                   |
+| `title`    | text (opzionale)   | Titolo thread (es. da prima domanda); utile con più chat per repo |
+| `messages` | array              | Vedi sotto                                                        |
 
-| Campo      | Tipo               | Note       |
-| ---------- | ------------------ | ---------- |
-| `repo`     | rel → Repositories |            |
-| `user`     | rel → Users        |            |
-| `messages` | array              | Vedi sotto |
-
+**MVP:** al massimo **una** sessione per coppia `(utente, repository)`; in evoluzione si potranno avere più sessioni per repo mantenendo lo stesso schema (rimuovendo il vincolo di unicità lato applicazione/DB).
 
 Ogni elemento di `messages`:
 
-
 | Campo     | Tipo  | Note                                                                 |
 | --------- | ----- | -------------------------------------------------------------------- |
-| `role`    | enum  | `user                                                                |
+| `role`    | enum  | `user` \| `assistant`                                                |
 | `content` | text  |                                                                      |
 | `sources` | array | `{ filePath, startLine, endLine }` — solo per i messaggi `assistant` |
-
 
 ---
 
@@ -225,16 +220,15 @@ collection.query(
 
 ## 7. Tecnologie Proposte
 
-
-| Tecnologia                                 | Ruolo                                 | Motivazione                                                                                                                             |
-| ------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Vercel AI SDK** (`ai`, `@ai-sdk/openai`) | Comunicazione chat frontend ↔ backend | `useChat` gestisce stato messaggi e SSE lato client; `streamText` gestisce lo streaming verso il browser lato server — zero boilerplate |
-| **ChromaDB** (embedded)                    | Vector store                          | In-process, nessuna infrastruttura aggiuntiva per MVP, persistenza automatica su disco, API Python semplice                             |
-| **LlamaIndex**                             | Chunking e pipeline RAG               | `CodeSplitter` (tree-sitter) per sorgenti, `SemanticSplitter` per README/markdown; integrazione nativa con ChromaDB                    |
-| **GitPython**                              | Clonazione repository                 | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP; supporta GitHub e GitLab          |
+| Tecnologia                                 | Ruolo                                 | Motivazione                                                                                                                                            |
+| ------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Vercel AI SDK** (`ai`, `@ai-sdk/openai`) | Comunicazione chat frontend ↔ backend | `useChat` gestisce stato messaggi e SSE lato client; `streamText` gestisce lo streaming verso il browser lato server — zero boilerplate                |
+| **ChromaDB** (embedded)                    | Vector store                          | In-process, nessuna infrastruttura aggiuntiva per MVP, persistenza automatica su disco, API Python semplice                                            |
+| **LlamaIndex**                             | Chunking e pipeline RAG               | `CodeSplitter` (tree-sitter) per sorgenti, `SemanticSplitter` per README/markdown; integrazione nativa con ChromaDB                                    |
+| **GitPython**                              | Clonazione repository                 | Già scelto nello [spike precedente](./analisi-librerie-git.md) per velocità di integrazione nell'MVP; supporta GitHub e GitLab                         |
 | **jina-embeddings-v2-base-code**           | Modello di embedding                  | Specializzato su codice e documentazione tecnica; ottimo compromesso qualità/costo operativo su CPU. Vedi [spike chunking](./analisi-chunking-data.md) |
-| **Kimi K2-Instruct-0905** (Groq API)       | LLM per resoconto e chat              | Performance top su coding e knowledge generalista; fallback GPT-OSS 120B. Vedi [spike LLM](./selezione-llm-vectordb.md)                 |
-| **FastAPI + uvicorn**                      | RAG Service                           | Async nativo, perfetto per job di indicizzazione potenzialmente lunghi                                                                  |
+| **Kimi K2-Instruct-0905** (Groq API)       | LLM per resoconto e chat              | Performance top su coding e knowledge generalista; fallback GPT-OSS 120B. Vedi [spike LLM](./selezione-llm-vectordb.md)                                |
+| **FastAPI + uvicorn**                      | RAG Service                           | Async nativo, perfetto per job di indicizzazione potenzialmente lunghi                                                                                 |
 
 ---
 
