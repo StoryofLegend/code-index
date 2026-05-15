@@ -4,12 +4,21 @@ import config from '@payload-config'
 import {
   chatPostBodySchema,
   lastNonEmptyUserMessage,
+  validateStaticAnalysisRequest,
   type ChatPostBody,
 } from '@/lib/server/chat-request'
+
+import {
+  runStaticAnalysis,
+  StaticAnalysisError,
+} from '@/lib/server/static-analysis'
+
 import {
   getChatSessionIfUserHasAccess,
   getOrCreateChatSession,
 } from '@/lib/server/chat-session'
+
+
 import { getRepositoryIfUserHasAccess } from '@/lib/server/repo-user-access'
 import { getAuthSession } from '@/lib/server/auth-session'
 import {
@@ -30,6 +39,7 @@ type ChatPostContext = {
   repoNumericId: number
   messages: ChatPostBody['messages']
   sessionId?: string | number
+  staticAnalysis?: ChatPostBody['staticAnalysis']
 }
 
 function normalizeStoredChatMessages(raw: ChatSession['messages'] | null | undefined): ChatMessageRow[] {
@@ -85,6 +95,7 @@ async function resolveChatPostRequest(
     repoNumericId,
     messages: parsed.data.messages,
     sessionId: parsed.data.sessionId,
+    staticAnalysis: parsed.data.staticAnalysis,
   }
 }
 
@@ -237,6 +248,40 @@ export async function POST(
   const resolved = await resolveChatPostRequest(request, params)
   if (resolved instanceof Response) {
     return resolved
+  }
+
+  // Static Analysis  
+  if (resolved.staticAnalysis) {
+    const validation = validateStaticAnalysisRequest(resolved.staticAnalysis)
+    if (!validation.valid) {
+      return Response.json({ error: validation.error }, { status: 422 })
+    }
+
+    const payload = await getPayload({ config })
+    const repoOrError = await requireReadyRepository(payload, {
+      repoIdParam: resolved.repoIdParam,
+      userId: resolved.userId,
+    })
+    if (repoOrError instanceof Response) return repoOrError
+
+    try {
+      const result = await runStaticAnalysis({
+        repoId: resolved.repoNumericId,
+        target: resolved.staticAnalysis.target,
+        filePath: resolved.staticAnalysis.filePath,
+      })
+      return Response.json(result, { status: 200 })
+    } catch (err) {
+      if (err instanceof StaticAnalysisError) {
+        const statusMap: Record<string, number> = {
+          repository_not_indexed: 404,
+          invalid_analysis_request: 422,
+          rag_service_error: 502,
+        }
+        return Response.json({ error: err.code }, { status: statusMap[err.code] ?? 500 })
+      }
+      return Response.json({ error: 'internal_error' }, { status: 500 })
+    }
   }
 
   const payload = await getPayload({ config })
