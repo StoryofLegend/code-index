@@ -10,6 +10,10 @@ export const chatPostBodySchema = z.object({
     )
     .min(1),
   sessionId: z.union([z.string(), z.number()]).optional(),
+  staticAnalysis: z.object({
+    target: z.enum(['repo', 'file']),
+    filePath: z.string().optional(),
+  }).optional(),
 })
 
 export type ChatPostBody = z.infer<typeof chatPostBodySchema>
@@ -20,4 +24,12 @@ export function lastNonEmptyUserMessage(messages: ChatPostBody['messages']): { c
 
   const content = last.content.trim()
   return content.length > 0 ? { content } : null
+export function validateStaticAnalysisRequest(
+  req: ChatPostBody['staticAnalysis']
+): { valid: true } | { valid: false; error: string } {
+  if (!req) return { valid: true }
+  if (req.target === 'file' && (!req.filePath || req.filePath.trim() === '')) {
+    return { valid: false, error: 'filePath_required_for_file_target' }
+  }
+  return { valid: true }
 }
