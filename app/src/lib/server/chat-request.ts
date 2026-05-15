@@ -13,3 +13,11 @@ export const chatPostBodySchema = z.object({
 })
 
 export type ChatPostBody = z.infer<typeof chatPostBodySchema>
+
+export function lastNonEmptyUserMessage(messages: ChatPostBody['messages']): { content: string } | null {
+  const last = messages.filter((m) => m.role === 'user').at(-1)
+  if (!last) return null
+
+  const content = last.content.trim()
+  return content.length > 0 ? { content } : null
+}

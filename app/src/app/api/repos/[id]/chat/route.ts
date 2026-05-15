@@ -1,14 +1,23 @@
-import { convertToCoreMessages, simulateReadableStream, streamText } from 'ai'
-import { MockLanguageModelV1 } from 'ai/test'
-
 import { getPayload, type Payload } from 'payload'
 import config from '@payload-config'
 
-import { chatPostBodySchema, type ChatPostBody } from '@/lib/server/chat-request'
-
-import { getOrCreateChatSession } from '@/lib/server/chat-session'
+import {
+  chatPostBodySchema,
+  lastNonEmptyUserMessage,
+  type ChatPostBody,
+} from '@/lib/server/chat-request'
+import {
+  getChatSessionIfUserHasAccess,
+  getOrCreateChatSession,
+} from '@/lib/server/chat-session'
 import { getRepositoryIfUserHasAccess } from '@/lib/server/repo-user-access'
 import { getAuthSession } from '@/lib/server/auth-session'
+import {
+  appendSourcesSection,
+  RagChatError,
+  requestRagChat,
+  type RagChatSource,
+} from '@/lib/server/rag-chat'
 import type { ChatSession, Repository } from '@/payload-types'
 
 type ChatMessageRow = NonNullable<ChatSession['messages']>[number]
@@ -20,6 +29,7 @@ type ChatPostContext = {
   repoIdParam: string
   repoNumericId: number
   messages: ChatPostBody['messages']
+  sessionId?: string | number
 }
 
 function normalizeStoredChatMessages(raw: ChatSession['messages'] | null | undefined): ChatMessageRow[] {
@@ -32,46 +42,41 @@ function normalizeStoredChatMessages(raw: ChatSession['messages'] | null | undef
     }))
 }
 
-function lastUserMessageFromPayload(messages: ChatPostBody['messages']): { content: string } | undefined {
-  return messages.filter((m) => m.role === 'user').at(-1)
-}
-
-function sessionAlreadyEndsWithSameUserMessage(rows: ChatMessageRow[], userContent: string): boolean {
-  if (rows.length === 0) return false
-  const last = rows[rows.length - 1]
-  return last?.role === 'user' && last?.content === userContent
-}
-
 async function resolveChatPostRequest(
   request: Request,
   params: Promise<{ id: string }>,
 ): Promise<Response | ChatPostContext> {
   const session = await getAuthSession()
   if (!session.isAuthenticated || !session.userId) {
-    return Response.json({ error: 'unauthorized' }, { status: 401 })
+    return jsonError('unauthorized', 401, 'Autenticazione richiesta.')
   }
 
   const userId = Number(session.userId)
   if (Number.isNaN(userId)) {
-    return Response.json({ error: 'unauthorized' }, { status: 401 })
+    return jsonError('unauthorized', 401, 'Autenticazione richiesta.')
   }
 
   const { id: repoIdParam } = await params
   const repoNumericId = Number(repoIdParam)
   if (Number.isNaN(repoNumericId)) {
-    return Response.json({ error: 'invalid_repo_id' }, { status: 400 })
+    return jsonError('invalid_repo_id', 400, 'Repository non valida.')
   }
 
   let rawBody: unknown
   try {
     rawBody = await request.json()
   } catch {
-    return Response.json({ error: 'invalid_body' }, { status: 400 })
+    return jsonError('invalid_body', 400, 'Payload JSON non valido.')
   }
 
   const parsed = chatPostBodySchema.safeParse(rawBody)
   if (!parsed.success) {
-    return Response.json({ error: 'invalid_body' }, { status: 400 })
+    return jsonError('invalid_body', 400, 'Payload chat non valido.')
+  }
+
+  const lastInbound = lastNonEmptyUserMessage(parsed.data.messages)
+  if (!lastInbound) {
+    return jsonError('invalid_question', 400, 'La domanda non può essere vuota.')
   }
 
   return {
@@ -79,6 +84,7 @@ async function resolveChatPostRequest(
     repoIdParam,
     repoNumericId,
     messages: parsed.data.messages,
+    sessionId: parsed.data.sessionId,
   }
 }
 
@@ -88,12 +94,41 @@ async function requireReadyRepository(
 ): Promise<Response | Repository> {
   const repo = await getRepositoryIfUserHasAccess(payload, { repoId: args.repoIdParam, userId: args.userId })
   if (!repo) {
-    return Response.json({ error: 'not_found' }, { status: 404 })
+    return jsonError('not_found', 404, 'Repository non trovata.')
   }
   if (repo.status !== 'ready') {
-    return Response.json({ error: 'repository_not_interrogatable', status: repo.status }, { status: 403 })
+    return Response.json(
+      {
+        error: 'repository_not_interrogatable',
+        message: 'La repository non è ancora interrogabile.',
+        status: repo.status,
+      },
+      { status: 403 },
+    )
   }
   return repo
+}
+
+async function resolveChatSession(
+  payload: Payload,
+  resolved: ChatPostContext,
+): Promise<Response | ChatSession> {
+  if (resolved.sessionId != null) {
+    const explicit = await getChatSessionIfUserHasAccess(payload, {
+      sessionId: resolved.sessionId,
+      userId: resolved.userId,
+      repoId: resolved.repoNumericId,
+    })
+    if (!explicit) {
+      return jsonError('chat_session_not_found', 404, 'Sessione chat non trovata.')
+    }
+    return explicit
+  }
+
+  return getOrCreateChatSession(payload, {
+    userId: resolved.userId,
+    repoId: resolved.repoNumericId,
+  })
 }
 
 async function updateChatSessionMessages(
@@ -109,22 +144,12 @@ async function updateChatSessionMessages(
   })
 }
 
-async function appendUserTurnIfNeeded(
+async function appendCompletedExchange(
   payload: Payload,
   chatSessionId: string | number,
-  existingRows: ChatMessageRow[],
   userContent: string,
-): Promise<void> {
-  if (sessionAlreadyEndsWithSameUserMessage(existingRows, userContent)) {
-    return
-  }
-  await updateChatSessionMessages(payload, chatSessionId, [...existingRows, { role: 'user' as const, content: userContent }])
-}
-
-async function appendAssistantTurnAfterStream(
-  payload: Payload,
-  chatSessionId: string | number,
   assistantText: string,
+  sources: RagChatSource[],
 ): Promise<void> {
   const fresh = await payload.findByID({
     collection: CHAT_SESSIONS_COLLECTION,
@@ -133,66 +158,76 @@ async function appendAssistantTurnAfterStream(
     overrideAccess: true,
   })
   const prior = normalizeStoredChatMessages(fresh.messages)
+
   await updateChatSessionMessages(payload, chatSessionId, [
     ...prior,
+    { role: 'user', content: userContent },
     {
       role: 'assistant',
       content: assistantText,
-      sources: STUB_SOURCES.map((s) => ({ ...s })),
+      ...(sources.length ? { sources: sources.map((source) => ({ ...source })) } : {}),
     },
   ])
 }
 
-const STUB_SOURCES = [
-  { filePath: 'src/lib/example.ts', startLine: 10, endLine: 25 },
-] as const
-
-function buildStubAssistantText(): string {
-  const lines = STUB_SOURCES.map((s) => `- \`${s.filePath}\` righe ${s.startLine}-${s.endLine}`).join('\n')
-  return [
-    'Questa è una **risposta simulata** dal server Next.js.',
-    'Quando il RAG service sarà disponibile, qui verrà eseguito il retrieval sui chunk e la generazione reale.',
-    '',
-    '**Fonti (esempio)**',
-    lines,
-  ].join('\n')
+function jsonError(error: string, status: number, message: string): Response {
+  return Response.json({ error, message }, { status })
 }
 
-/**
- * TODO(RAG): sostituire lo stream simulato (`MockLanguageModelV1` + testo fittizio) con:
- * 1. `fetch(`${process.env.RAG_SERVICE_URL}/chat`, { method: 'POST', body: JSON.stringify({ repo_id, messages }) })`
- * 2. Proxy dello stream SSE dal RAG verso il browser (stesso formato data stream AI SDK, oppure adattamento chunk-per-chunk).
- * 3. In ascolto dell'evento finale `sources` dal RAG ([docs/api-contracts.md]) e merge nel messaggio assistant persistito su Payload.
- */
-function createStubLanguageModel() {
-  const text = buildStubAssistantText()
-  const chunkSize = 24
-  const chunks: Array<
-    | { type: 'text-delta'; textDelta: string }
-    | {
-        type: 'finish'
-        finishReason: 'stop'
-        usage: { promptTokens: number; completionTokens: number }
-      }
-  > = []
-  for (let i = 0; i < text.length; i += chunkSize) {
-    chunks.push({ type: 'text-delta', textDelta: text.slice(i, i + chunkSize) })
-  }
-  chunks.push({
-    type: 'finish',
-    finishReason: 'stop',
-    usage: { promptTokens: 1, completionTokens: Math.max(1, Math.ceil(text.length / 4)) },
-  })
+function ragTimeoutMs(): number {
+  const parsed = Number(process.env.RAG_CHAT_TIMEOUT_MS)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 60_000
+}
 
-  return new MockLanguageModelV1({
-    doStream: async () => ({
-      stream: simulateReadableStream({
-        chunkDelayInMs: 8,
-        chunks,
-      }),
-      rawCall: { rawPrompt: {}, rawSettings: {} },
+function createChatDataStreamResponse(
+  text: string,
+  sources: RagChatSource[],
+  headers: HeadersInit,
+): Response {
+  const encoder = new TextEncoder()
+
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        for (const chunk of chunkText(text, 32)) {
+          controller.enqueue(encoder.encode(formatAiDataStreamPart('0', chunk)))
+        }
+        if (sources.length) {
+          controller.enqueue(encoder.encode(formatAiDataStreamPart('2', [{ type: 'sources', sources }])))
+          controller.enqueue(encoder.encode(formatAiDataStreamPart('8', [{ sources }])))
+        }
+        controller.enqueue(
+          encoder.encode(
+            formatAiDataStreamPart('d', {
+              finishReason: 'stop',
+              usage: {
+                promptTokens: 0,
+                completionTokens: Math.max(1, Math.ceil(text.length / 4)),
+              },
+            }),
+          ),
+        )
+        controller.close()
+      },
     }),
-  })
+    {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'x-vercel-ai-data-stream': 'v1',
+        ...headers,
+      },
+    },
+  )
+}
+
+function formatAiDataStreamPart(code: string, value: unknown): string {
+  return `${code}:${JSON.stringify(value)}\n`
+}
+
+function* chunkText(text: string, size: number): Iterable<string> {
+  for (let i = 0; i < text.length; i += size) {
+    yield text.slice(i, i + size)
+  }
 }
 
 export async function POST(
@@ -214,38 +249,50 @@ export async function POST(
     return repoOrError
   }
 
-  const chatSession = await getOrCreateChatSession(payload, {
-    userId: resolved.userId,
-    repoId: resolved.repoNumericId,
-  })
-
-  const lastInbound = lastUserMessageFromPayload(resolved.messages)
-  if (!lastInbound) {
-    return Response.json({ error: 'missing_user_message' }, { status: 400 })
+  const ragServiceUrl = process.env.RAG_SERVICE_URL?.trim()
+  if (!ragServiceUrl) {
+    return jsonError('rag_service_not_configured', 503, 'Il servizio RAG non è configurato.')
   }
 
-  const storedMessages = normalizeStoredChatMessages(chatSession.messages)
-  await appendUserTurnIfNeeded(payload, chatSession.id, storedMessages, lastInbound.content)
+  const chatSession = await resolveChatSession(payload, resolved)
+  if (chatSession instanceof Response) {
+    return chatSession
+  }
 
-  const coreMessages = convertToCoreMessages(
-    resolved.messages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    })),
-  )
+  const lastInbound = lastNonEmptyUserMessage(resolved.messages)
+  if (!lastInbound) {
+    return jsonError('invalid_question', 400, 'La domanda non può essere vuota.')
+  }
+
+  let ragResult: { answer: string; sources: RagChatSource[] }
+  try {
+    ragResult = await requestRagChat({
+      ragServiceUrl,
+      repoId: resolved.repoNumericId,
+      messages: resolved.messages.map((m) => ({
+        role: m.role,
+        content: m.content,
+      })),
+      timeoutMs: ragTimeoutMs(),
+    })
+  } catch (error) {
+    if (error instanceof RagChatError) {
+      return jsonError(error.code, error.status, error.message)
+    }
+    return jsonError('rag_service_error', 502, 'La generazione della risposta non è riuscita.')
+  }
 
   const chatSessionId = chatSession.id
-  const result = streamText({
-    model: createStubLanguageModel(),
-    messages: coreMessages,
-    async onFinish({ text }) {
-      await appendAssistantTurnAfterStream(payload, chatSessionId, text)
-    },
-  })
+  const assistantText = appendSourcesSection(ragResult.answer, ragResult.sources)
+  await appendCompletedExchange(
+    payload,
+    chatSessionId,
+    lastInbound.content,
+    assistantText,
+    ragResult.sources,
+  )
 
-  return result.toDataStreamResponse({
-    headers: {
-      'x-chat-session-id': String(chatSessionId),
-    },
+  return createChatDataStreamResponse(assistantText, ragResult.sources, {
+    'x-chat-session-id': String(chatSessionId),
   })
 }
