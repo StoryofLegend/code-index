@@ -6,6 +6,7 @@ from typing import Iterator, Protocol
 import chromadb
 from chromadb import Collection
 
+from codeindex_rag.chroma import CODE_CHUNKS_COLLECTION, get_chroma_client
 from codeindex_rag.indexing.chunking import RepositoryChunk
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ class ChromaEmbeddingService:
         embedding_function: chromadb.EmbeddingFunction | None = None,
         batch_size: int = EMBEDDING_BATCH_SIZE,
     ) -> None:
-        self._client = chroma_client or chromadb.PersistentClient(path="./chroma_db")
+        self._client = chroma_client or get_chroma_client()
         self._embedding_function = embedding_function or _build_jina_embedding_function()
         self._batch_size = max(1, batch_size)
 
@@ -76,14 +77,14 @@ class ChromaEmbeddingService:
         logger.info(
             "Wrote %d chunks to ChromaDB collection %s",
             written,
-            _collection_name(repo_id),
+            CODE_CHUNKS_COLLECTION,
         )
         return written
 
     def _get_or_create_collection(self, repo_id: str) -> Collection:
-        name = _collection_name(repo_id)
+        del repo_id
         return self._client.get_or_create_collection(
-            name=name,
+            name=CODE_CHUNKS_COLLECTION,
             embedding_function=self._embedding_function,
             metadata={"hnsw:space": "cosine"},
         )
