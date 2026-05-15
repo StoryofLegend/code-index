@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Protocol
+import threading
+from queue import Empty, Queue
+from typing import Callable, Protocol, TypeVar
 
 from git.exc import GitCommandError
 
@@ -15,10 +17,19 @@ from codeindex_rag.indexing.summary_generation import (
 from codeindex_rag.indexing.webhooks import HttpIndexingWebhookClient, IndexingWebhookClient
 from codeindex_rag.indexing.chunking import RepositoryChunkingService, ChunkingService
 from codeindex_rag.indexing.embedding import ChromaEmbeddingService, EmbeddingService
+from codeindex_rag.indexing.security import (
+    ControlledIndexingError,
+    IndexingDeadline,
+    IndexingLimits,
+    calculate_repository_usage,
+    validate_repository_usage,
+)
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_EMBEDDING_PROGRESS_BATCH_WEBHOOK = 10
+T = TypeVar('T')
+
 
 class IndexingPipeline(Protocol):
     def run(self, job: IndexingJob) -> None:
@@ -34,7 +45,7 @@ class RepositoryIndexingPipeline:
         summary_generator: SummaryGenerator | None = None,
         chunking_service: ChunkingService | None = None,
         embedding_service: EmbeddingService | None = None,
-
+        limits: IndexingLimits | None = None,
     ) -> None:
         self._git_provider = git_provider or GitPythonProvider()
         self._webhook_client = webhook_client or HttpIndexingWebhookClient()
@@ -42,48 +53,102 @@ class RepositoryIndexingPipeline:
         self._summary_generator = summary_generator or LlamaIndexGroqSummaryGenerator()
         self._chunking_service = chunking_service or RepositoryChunkingService()
         self._embedding_service = embedding_service or ChromaEmbeddingService()
+        self._limits = limits or IndexingLimits.from_env()
 
     def run(self, job: IndexingJob) -> None:
+        deadline = IndexingDeadline(self._limits.timeout_seconds)
+        timeout_event = threading.Event()
         self._send_cloning_started(job)
 
         try:
-            cloned_repository = self._git_provider.clone(job)
+            deadline.check('cloning')
+            cloned_repository = self._run_with_deadline(
+                deadline,
+                'cloning',
+                lambda: self._git_provider.clone(job),
+                timeout_event,
+            )
+            usage = self._run_with_deadline(
+                deadline,
+                'repository_usage_scan',
+                lambda: calculate_repository_usage(cloned_repository),
+                timeout_event,
+            )
+            validate_repository_usage(usage, self._limits)
+            deadline.check('repository_limit_validation')
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_clone_failure(error))
             raise
 
         logger.info(
-            'Cloned repo %s at %s with %s candidate files into %s',
+            'Cloned repo %s at %s with %s candidate files into %s '
+            '(repository_bytes=%s, indexable_bytes=%s)',
             job.repo_id,
             cloned_repository.commit_sha,
             len(cloned_repository.indexable_files),
             cloned_repository.repository_path,
+            usage.repository_bytes,
+            usage.indexable_bytes,
         )
 
         try:
+            deadline.check('summarizing_webhook')
             self._webhook_client.send_summarizing_started(job, cloned_repository.commit_sha)
+            deadline.check('summarizing_webhook')
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_indexing_failure(error))
             raise
 
         try:
-            summary_context = self._summary_context_builder.build(cloned_repository)
-            summary = self._summary_generator.generate(job, cloned_repository, summary_context)
+            summary_context = self._run_with_deadline(
+                deadline,
+                'summary_context',
+                lambda: self._summary_context_builder.build(cloned_repository),
+                timeout_event,
+            )
+            summary = self._run_with_deadline(
+                deadline,
+                'summary_generation',
+                lambda: self._summary_generator.generate(job, cloned_repository, summary_context),
+                timeout_event,
+            )
             # Placeholder phase: frontend can reveal the summary while embedding is not implemented yet.
             # self._webhook_client.send_embedding_started(job, summary)
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_summary_failure(error))
             raise
 
         try:
-            chunks = self._chunking_service.build_chunks(job, cloned_repository)
+            chunks = self._run_with_deadline(
+                deadline,
+                'chunking',
+                lambda: self._chunking_service.build_chunks(job, cloned_repository),
+                timeout_event,
+            )
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_chunking_failure(error))
             raise
         logger.info("Built %d chunks for repo %s", len(chunks), job.repo_id)
-        
+
         try:
+            deadline.check('embedding_webhook')
             self._webhook_client.send_embedding_started(job, summary)
+            deadline.check('embedding_webhook')
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_indexing_failure(error))
             raise
@@ -92,6 +157,9 @@ class RepositoryIndexingPipeline:
 
         def _on_progress(pct: int) -> None:
             nonlocal last_reported_pct
+            if timeout_event.is_set():
+                raise deadline.timeout_error('embedding')
+            deadline.check('embedding')
             # Invia webhook solo ogni N punti percentuale per non saturare il bus
             if pct - last_reported_pct >= DEFAULT_EMBEDDING_PROGRESS_BATCH_WEBHOOK:
                 try:
@@ -105,17 +173,30 @@ class RepositoryIndexingPipeline:
                 last_reported_pct = pct
 
         try:
-            chunk_count = self._embedding_service.embed_and_store(
-                repo_id=job.repo_id,
-                chunks=chunks,
-                progress_callback=_on_progress,
+            chunk_count = self._run_with_deadline(
+                deadline,
+                'embedding',
+                lambda: self._embedding_service.embed_and_store(
+                    repo_id=job.repo_id,
+                    chunks=chunks,
+                    progress_callback=_on_progress,
+                ),
+                timeout_event,
             )
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_embedding_failure(error))
             raise
-        
+
         try:
+            deadline.check('ready_webhook')
             self._webhook_client.send_ready(job, chunk_count)
+            deadline.check('ready_webhook')
+        except ControlledIndexingError as error:
+            self._notify_controlled_error(job, error)
+            raise
         except Exception as error:
             self._notify_error(job, self._describe_indexing_failure(error))
             raise
@@ -125,6 +206,47 @@ class RepositoryIndexingPipeline:
             job.repo_id,
             chunk_count,
         )
+
+    def _run_with_deadline(
+        self,
+        deadline: IndexingDeadline,
+        phase: str,
+        operation: Callable[[], T],
+        timeout_event: threading.Event,
+    ) -> T:
+        deadline.check(phase)
+        result_queue: Queue[tuple[bool, T | BaseException]] = Queue(maxsize=1)
+
+        def _target() -> None:
+            try:
+                result_queue.put((True, operation()))
+            except BaseException as error:
+                result_queue.put((False, error))
+
+        worker = threading.Thread(
+            target=_target,
+            name=f'indexing-{phase}-{id(operation)}',
+            daemon=True,
+        )
+        worker.start()
+
+        try:
+            timeout_seconds = deadline.remaining_seconds(phase)
+            succeeded, result = result_queue.get(timeout=timeout_seconds)
+        except Empty:
+            timeout_event.set()
+            raise deadline.timeout_error(phase)
+        except ControlledIndexingError:
+            timeout_event.set()
+            raise
+
+        if not succeeded:
+            if isinstance(result, BaseException):
+                raise result
+            raise RuntimeError(f'Indexing phase {phase} failed without an exception')
+
+        deadline.check(phase)
+        return result
 
     def _send_cloning_started(self, job: IndexingJob) -> None:
         try:
@@ -138,6 +260,15 @@ class RepositoryIndexingPipeline:
             self._webhook_client.send_error(job, error_message)
         except Exception:
             logger.exception('Failed to send error webhook for job %s', job.job_id)
+
+    def _notify_controlled_error(self, job: IndexingJob, error: ControlledIndexingError) -> None:
+        logger.warning(
+            'Blocking indexing job %s for repo %s: %s',
+            job.job_id,
+            job.repo_id,
+            error.technical_details,
+        )
+        self._notify_error(job, error.user_message)
 
     def _describe_clone_failure(self, error: Exception) -> str:
         if isinstance(error, GitCommandError):

@@ -10,6 +10,11 @@ type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Respons
 
 const repositoryNamePattern = /^[a-zA-Z0-9_.-]+$/
 
+export type PublicGitRepositoryMetadata = {
+  isPublic: boolean
+  sizeKb?: number
+}
+
 export function parseGitUrl(url: string): GitRepositoryUrl | null {
   try {
     const parsedUrl = new URL(url.trim())
@@ -49,27 +54,81 @@ export function isValidGitUrl(url: string): boolean {
   return parseGitUrl(url) !== null
 }
 
+function buildRepositoryApiUrl(repository: GitRepositoryUrl): string {
+  if (repository.provider === 'github') {
+    return `https://api.github.com/repos/${repository.owner}/${repository.repo}`
+  }
+
+  return `https://gitlab.com/api/v4/projects/${encodeURIComponent(
+    `${repository.owner}/${repository.repo}`,
+  )}?statistics=true`
+}
+
+function extractRepositorySizeKb(
+  provider: GitProvider,
+  data: unknown,
+): number | undefined {
+  if (!data || typeof data !== 'object') {
+    return undefined
+  }
+
+  const record = data as Record<string, unknown>
+
+  if (provider === 'github') {
+    return typeof record.size === 'number' && Number.isFinite(record.size)
+      ? Math.max(0, record.size)
+      : undefined
+  }
+
+  const statistics =
+    record.statistics && typeof record.statistics === 'object'
+      ? (record.statistics as Record<string, unknown>)
+      : undefined
+
+  const repositorySizeBytes = statistics?.repository_size
+  if (typeof repositorySizeBytes === 'number' && Number.isFinite(repositorySizeBytes)) {
+    return Math.ceil(Math.max(0, repositorySizeBytes) / 1024)
+  }
+
+  return undefined
+}
+
+export async function getPublicGitRepositoryMetadata(
+  url: string,
+  fetcher: Fetcher = fetch,
+): Promise<PublicGitRepositoryMetadata> {
+  const repository = parseGitUrl(url)
+
+  if (!repository) {
+    return { isPublic: false }
+  }
+
+  try {
+    const response = await fetcher(buildRepositoryApiUrl(repository), { method: 'GET' })
+    if (!response.ok) {
+      return { isPublic: false }
+    }
+
+    let data: unknown
+    try {
+      data = await response.json()
+    } catch {
+      data = null
+    }
+
+    return {
+      isPublic: true,
+      sizeKb: extractRepositorySizeKb(repository.provider, data),
+    }
+  } catch {
+    return { isPublic: false }
+  }
+}
+
 export async function isPublicGitRepository(
   url: string,
   fetcher: Fetcher = fetch,
 ): Promise<boolean> {
-  const repository = parseGitUrl(url)
-
-  if (!repository) {
-    return false
-  }
-
-  const apiUrl =
-    repository.provider === 'github'
-      ? `https://api.github.com/repos/${repository.owner}/${repository.repo}`
-      : `https://gitlab.com/api/v4/projects/${encodeURIComponent(
-          `${repository.owner}/${repository.repo}`,
-        )}`
-
-  try {
-    const response = await fetcher(apiUrl, { method: 'GET' })
-    return response.ok
-  } catch {
-    return false
-  }
+  const metadata = await getPublicGitRepositoryMetadata(url, fetcher)
+  return metadata.isPublic
 }

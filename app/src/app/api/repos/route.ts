@@ -9,12 +9,36 @@ import {
 } from '@/lib/server/indexingRun'
 import { getAuthSession } from '@/lib/server/auth-session'
 import type { Repository } from '@/payload-types'
-import { parseGitUrl, isPublicGitRepository } from '@/utils/gitValidation'
+import { getPublicGitRepositoryMetadata, parseGitUrl } from '@/utils/gitValidation'
 import type { IndexJobPayload } from '@/types/api'
+
+const DEFAULT_MAX_REPOSITORIES_PER_USER = 10
+const DEFAULT_MAX_REPOSITORY_SIZE_KB = 512 * 1024
 
 function getOrigin(request: Request): string {
   const { protocol, host } = new URL(request.url)
   return `${protocol}//${host}`
+}
+
+function getPositiveIntegerEnv(name: string, fallback: number): number {
+  const raw = process.env[name]
+  if (raw == null || raw.trim() === '') {
+    return fallback
+  }
+
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
+}
+
+function getMaxRepositoriesPerUser(): number {
+  return getPositiveIntegerEnv(
+    'INDEX_MAX_REPOSITORIES_PER_USER',
+    DEFAULT_MAX_REPOSITORIES_PER_USER,
+  )
+}
+
+function getMaxRepositorySizeKb(): number {
+  return getPositiveIntegerEnv('INDEX_MAX_REPOSITORY_SIZE_KB', DEFAULT_MAX_REPOSITORY_SIZE_KB)
 }
 
 function resolveUserIds(users: Repository['users']): number[] {
@@ -116,6 +140,43 @@ async function attachUserAndReloadRepo(
   })
 }
 
+async function canAttachAnotherRepository(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  userId: number,
+): Promise<boolean> {
+  const maxRepositories = getMaxRepositoriesPerUser()
+  const currentRepositories = await payload.find({
+    collection: 'repositories',
+    where: {
+      users: { contains: userId },
+    },
+    depth: 0,
+    limit: 1,
+    overrideAccess: true,
+  })
+
+  return currentRepositories.totalDocs < maxRepositories
+}
+
+async function rejectIfUserRepositoryLimitExceeded(
+  payload: Awaited<ReturnType<typeof getPayload>>,
+  userId: number,
+): Promise<Response | null> {
+  const maxRepositories = getMaxRepositoriesPerUser()
+  const canAttach = await canAttachAnotherRepository(payload, userId)
+
+  if (canAttach) {
+    return null
+  }
+
+  console.warn('[SECURITY] Blocking indexing: user repository limit exceeded', {
+    userId,
+    maxRepositories,
+  })
+
+  return NextResponse.json({ error: 'repository_limit_exceeded' }, { status: 400 })
+}
+
 export async function POST(request: Request): Promise<Response> {
   const session = await getAuthSession()
   if (!session.isAuthenticated || !session.userId) {
@@ -144,9 +205,23 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'invalid_url' }, { status: 400 })
   }
 
-  const isPublic = await isPublicGitRepository(url)
-  if (!isPublic) {
+  const repositoryMetadata = await getPublicGitRepositoryMetadata(url)
+  if (!repositoryMetadata.isPublic) {
     return NextResponse.json({ error: 'repository_not_found' }, { status: 400 })
+  }
+
+  const maxRepositorySizeKb = getMaxRepositorySizeKb()
+  if (
+    typeof repositoryMetadata.sizeKb === 'number' &&
+    repositoryMetadata.sizeKb > maxRepositorySizeKb
+  ) {
+    console.warn('[SECURITY] Blocking indexing: repository size limit exceeded', {
+      userId,
+      gitUrl: url,
+      sizeKb: repositoryMetadata.sizeKb,
+      maxRepositorySizeKb,
+    })
+    return NextResponse.json({ error: 'repository_size_limit_exceeded' }, { status: 400 })
   }
 
   const payload = await getPayload({ config })
@@ -164,7 +239,15 @@ export async function POST(request: Request): Promise<Response> {
   })
 
   if (existing.docs.length > 0) {
-    const repo = await attachUserAndReloadRepo(payload, existing.docs[0] as Repository, userId)
+    const existingRepo = existing.docs[0] as Repository
+    if (!resolveUserIds(existingRepo.users).includes(userId)) {
+      const limitResponse = await rejectIfUserRepositoryLimitExceeded(payload, userId)
+      if (limitResponse) {
+        return limitResponse
+      }
+    }
+
+    const repo = await attachUserAndReloadRepo(payload, existingRepo, userId)
 
     if (repo.status === 'ready') {
       return NextResponse.json(toRepoResponse(repo), { status: 200 })
@@ -212,6 +295,11 @@ export async function POST(request: Request): Promise<Response> {
 
       return NextResponse.json(toRepoResponse(updated, run.indexRunId), { status: 200 })
     }
+  }
+
+  const limitResponse = await rejectIfUserRepositoryLimitExceeded(payload, userId)
+  if (limitResponse) {
+    return limitResponse
   }
 
   const run = newRunState(1)

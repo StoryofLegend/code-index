@@ -11,14 +11,14 @@ vi.mock('@/utils/gitValidation', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/gitValidation')>()
   return {
     ...actual,
-    isPublicGitRepository: vi.fn(),
+    getPublicGitRepositoryMetadata: vi.fn(),
   }
 })
 
 import { POST } from '@/app/api/repos/route'
 import { DELETE } from '@/app/api/repos/[id]/route'
 import { getAuthSession } from '@/lib/server/auth-session'
-import { isPublicGitRepository } from '@/utils/gitValidation'
+import { getPublicGitRepositoryMetadata } from '@/utils/gitValidation'
 
 const TEST_URL = 'https://github.com/int-test-owner/int-test-repo'
 const TEST_OWNER = 'int-test-owner'
@@ -46,7 +46,18 @@ const user1Email = `repos-int-user1-${Date.now()}@example.com`
 const user2Email = `repos-int-user2-${Date.now()}@example.com`
 const createdRepoIds: number[] = []
 const originalRagServiceUrl = process.env.RAG_SERVICE_URL
+const originalIndexMaxRepositoriesPerUser = process.env.INDEX_MAX_REPOSITORIES_PER_USER
+const originalIndexMaxRepositorySizeKb = process.env.INDEX_MAX_REPOSITORY_SIZE_KB
 const fetchMock = vi.fn()
+
+function restoreEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    delete process.env[name]
+    return
+  }
+
+  process.env[name] = value
+}
 
 beforeAll(async () => {
   const payloadConfig = await config
@@ -70,8 +81,10 @@ beforeEach(() => {
     userId: String(user1Id),
     email: user1Email,
   })
-  vi.mocked(isPublicGitRepository).mockResolvedValue(true)
+  vi.mocked(getPublicGitRepositoryMetadata).mockResolvedValue({ isPublic: true, sizeKb: 100 })
   process.env.RAG_SERVICE_URL = 'http://localhost:8000'
+  delete process.env.INDEX_MAX_REPOSITORIES_PER_USER
+  delete process.env.INDEX_MAX_REPOSITORY_SIZE_KB
   fetchMock.mockClear()
   fetchMock.mockResolvedValue(new Response(null, { status: 202 }))
   vi.stubGlobal('fetch', fetchMock)
@@ -92,7 +105,9 @@ afterEach(async () => {
 afterAll(async () => {
   await payload.delete({ collection: 'users', where: { email: { equals: user1Email } } })
   await payload.delete({ collection: 'users', where: { email: { equals: user2Email } } })
-  process.env.RAG_SERVICE_URL = originalRagServiceUrl
+  restoreEnv('RAG_SERVICE_URL', originalRagServiceUrl)
+  restoreEnv('INDEX_MAX_REPOSITORIES_PER_USER', originalIndexMaxRepositoriesPerUser)
+  restoreEnv('INDEX_MAX_REPOSITORY_SIZE_KB', originalIndexMaxRepositorySizeKb)
 })
 
 // ─── POST /api/repos ──────────────────────────────────────────────────────────
@@ -116,11 +131,62 @@ describe('POST /api/repos', () => {
   })
 
   it('ritorna 400 se il repository non è pubblico o raggiungibile', async () => {
-    vi.mocked(isPublicGitRepository).mockResolvedValueOnce(false)
+    vi.mocked(getPublicGitRepositoryMetadata).mockResolvedValueOnce({ isPublic: false })
 
     const res = await POST(makePostRequest(TEST_URL))
     expect(res.status).toBe(400)
     expect((await res.json() as Record<string, string>).error).toBe('repository_not_found')
+  })
+
+  it('ritorna 400 se la repository supera la dimensione massima configurata', async () => {
+    process.env.INDEX_MAX_REPOSITORY_SIZE_KB = '50'
+    vi.mocked(getPublicGitRepositoryMetadata).mockResolvedValueOnce({
+      isPublic: true,
+      sizeKb: 51,
+    })
+
+    const res = await POST(makePostRequest(TEST_URL))
+    expect(res.status).toBe(400)
+    expect((await res.json() as Record<string, string>).error).toBe(
+      'repository_size_limit_exceeded',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+
+    const created = await payload.find({
+      collection: 'repositories',
+      where: {
+        and: [{ owner: { equals: TEST_OWNER } }, { name: { equals: TEST_NAME } }],
+      },
+      depth: 0,
+      limit: 1,
+      overrideAccess: true,
+    })
+    expect(created.totalDocs).toBe(0)
+  })
+
+  it('ritorna 400 se l\'utente ha raggiunto il limite di repository indicizzabili', async () => {
+    process.env.INDEX_MAX_REPOSITORIES_PER_USER = '1'
+    const existingRepo = await payload.create({
+      collection: 'repositories',
+      data: {
+        githubUrl: 'https://github.com/int-test-owner/already-indexed',
+        owner: TEST_OWNER,
+        name: 'already-indexed',
+        status: 'ready',
+        progress: 100,
+        users: [user1Id],
+        createdBy: user1Id,
+      },
+      overrideAccess: true,
+    })
+    createdRepoIds.push(existingRepo.id)
+
+    const res = await POST(makePostRequest(TEST_URL))
+    expect(res.status).toBe(400)
+    expect((await res.json() as Record<string, string>).error).toBe(
+      'repository_limit_exceeded',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(0)
   })
 
   it('ritorna 201 e crea il documento per una repo nuova', async () => {
