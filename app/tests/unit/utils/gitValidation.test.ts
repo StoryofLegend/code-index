@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { isPublicGitRepository, isValidGitUrl, parseGitUrl } from '@/utils/gitValidation'
+import {
+  getPublicGitRepositoryMetadata,
+  isPublicGitRepository,
+  isValidGitUrl,
+  parseGitUrl,
+} from '@/utils/gitValidation'
 
 describe('gitValidation - isValidGitUrl', () => {
   it('restituisce true per un URL GitHub valido con .git finale', () => {
@@ -52,5 +57,34 @@ describe('gitValidation - isValidGitUrl', () => {
     }
 
     await expect(isPublicGitRepository('ciao-mondo', fetcher)).resolves.toBe(false)
+  })
+
+  it('legge la dimensione repository dal payload GitHub', async () => {
+    const fetcher = async () => new Response(JSON.stringify({ size: 1234 }), { status: 200 })
+
+    await expect(
+      getPublicGitRepositoryMetadata('https://github.com/microsoft/TypeScript', fetcher),
+    ).resolves.toEqual({
+      isPublic: true,
+      sizeKb: 1234,
+    })
+  })
+
+  it('legge la dimensione repository dal payload GitLab in KB arrotondati', async () => {
+    let calledUrl = ''
+    const fetcher = async (input: RequestInfo | URL) => {
+      calledUrl = String(input)
+      return new Response(JSON.stringify({ statistics: { repository_size: 2049 } }), {
+        status: 200,
+      })
+    }
+
+    await expect(
+      getPublicGitRepositoryMetadata('https://gitlab.com/gitlab-org/gitlab', fetcher),
+    ).resolves.toEqual({
+      isPublic: true,
+      sizeKb: 3,
+    })
+    expect(calledUrl).toContain('statistics=true')
   })
 })
