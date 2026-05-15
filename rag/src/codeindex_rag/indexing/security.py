@@ -76,11 +76,27 @@ class IndexingDeadline:
         self._started_at = clock()
 
     def check(self, phase: str) -> None:
-        elapsed_seconds = self._clock() - self._started_at
+        elapsed_seconds = self.elapsed_seconds
         if elapsed_seconds <= self._timeout_seconds:
             return
 
-        raise IndexingTimeoutExceeded(
+        raise self.timeout_error(phase)
+
+    @property
+    def timeout_seconds(self) -> float:
+        return self._timeout_seconds
+
+    @property
+    def elapsed_seconds(self) -> float:
+        return self._clock() - self._started_at
+
+    def remaining_seconds(self, phase: str) -> float:
+        self.check(phase)
+        return max(0.0, self._timeout_seconds - self.elapsed_seconds)
+
+    def timeout_error(self, phase: str) -> IndexingTimeoutExceeded:
+        elapsed_seconds = self.elapsed_seconds
+        return IndexingTimeoutExceeded(
             'Timeout raggiunto. Il repository \u00e8 troppo grande per essere elaborato.',
             {
                 'phase': phase,

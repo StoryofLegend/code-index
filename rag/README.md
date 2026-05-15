@@ -43,7 +43,7 @@ La pipeline applica limiti configurabili per evitare che una repository consumi 
 
 Quando un limite viene superato, il job passa a stato `error` tramite webhook e l'utente vede un messaggio controllato, ad esempio `Repository troppo grande per essere indicizzata.`. I dettagli tecnici del blocco vengono scritti nei log con `job_id`, `repo_id`, limite e valore misurato.
 
-Il timeout viene controllato tra le fasi principali della pipeline e durante gli aggiornamenti di progress dell'embedding. In caso di timeout viene inviato l'errore `Timeout raggiunto. Il repository è troppo grande per essere elaborato.`.
+Il timeout viene applicato alle fasi lunghe della pipeline (`clone`, scan dei file, summary, chunking ed embedding) eseguendole entro la deadline configurata. In produzione il job viene anche supervisionato in un processo separato: se il limite viene superato, il processo di indicizzazione viene terminato e viene inviato l'errore `Timeout raggiunto. Il repository è troppo grande per essere elaborato.`.
 
 Gli embedding vengono scritti in una collection temporanea ChromaDB e promossi alla collection finale solo al completamento della fase. Se il job fallisce o va in timeout durante l'embedding, la collection temporanea viene eliminata e la collection finale resta coerente.
 

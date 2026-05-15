@@ -144,6 +144,21 @@ class FailingSummaryGenerator:
         raise RuntimeError('groq timeout')
 
 
+class SlowSummaryGenerator(SuccessfulSummaryGenerator):
+    def __init__(self, sleep_seconds: float) -> None:
+        super().__init__()
+        self._sleep_seconds = sleep_seconds
+
+    def generate(
+        self,
+        job: IndexingJob,
+        repository: ClonedRepository,
+        context: RepositorySummaryContext,
+    ) -> RepositorySummary:
+        time.sleep(self._sleep_seconds)
+        return super().generate(job, repository, context)
+
+
 class RepositoryIndexingPipelineTests(unittest.TestCase):
     def test_run_sends_cloning_summarizing_and_placeholder_embedding_with_summary(self) -> None:
         webhook_client = RecordingWebhookClient()
@@ -280,8 +295,11 @@ class StaticClonedRepositoryProvider:
 
 
 class SlowChunkingService:
+    def __init__(self, sleep_seconds: float = 0.2) -> None:
+        self._sleep_seconds = sleep_seconds
+
     def build_chunks(self, job, repository):
-        time.sleep(0.02)
+        time.sleep(self._sleep_seconds)
         return ()
 
 
@@ -375,7 +393,7 @@ class FullPipelineTests(unittest.TestCase):
             summary_context_builder=StaticSummaryContextBuilder(),
             summary_generator=SuccessfulSummaryGenerator(),
             chunking_service=SlowChunkingService(),
-            limits=IndexingLimits(timeout_seconds=0.001),
+            limits=IndexingLimits(timeout_seconds=0.05),
         )
 
         with self.assertRaises(IndexingTimeoutExceeded):
@@ -387,6 +405,30 @@ class FullPipelineTests(unittest.TestCase):
             "Timeout raggiunto. Il repository è troppo grande per essere elaborato.",
         )
         self.assertNotIn("ready", [event[0] for event in webhook_client.events])
+
+    def test_run_interrupts_blocking_summary_generation_when_deadline_expires(self) -> None:
+        webhook_client = RecordingWebhookClient()
+
+        pipeline = RepositoryIndexingPipeline(
+            git_provider=SuccessfulGitProvider(),
+            webhook_client=webhook_client,
+            summary_context_builder=StaticSummaryContextBuilder(),
+            summary_generator=SlowSummaryGenerator(sleep_seconds=0.5),
+            limits=IndexingLimits(timeout_seconds=0.05),
+        )
+
+        started_at = time.monotonic()
+        with self.assertRaises(IndexingTimeoutExceeded):
+            pipeline.run(self._build_job())
+        elapsed_seconds = time.monotonic() - started_at
+
+        self.assertLess(elapsed_seconds, 0.3)
+        self.assertEqual(webhook_client.events[-1][0], "error")
+        self.assertEqual(
+            webhook_client.events[-1][1]["error_message"],
+            "Timeout raggiunto. Il repository è troppo grande per essere elaborato.",
+        )
+        self.assertNotIn("embedding", [event[0] for event in webhook_client.events])
 
     def _build_job(self):
         return IndexingJob(

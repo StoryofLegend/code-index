@@ -213,6 +213,7 @@ Content-Type: application/json
 - La transizione a `cloning` avviene quando il RAG notifica l’inizio lavori tramite webhook.
 - Il RAG service applica ulteriori limiti operativi configurabili: `RAG_INDEX_MAX_REPOSITORY_BYTES`, `RAG_INDEX_MAX_INDEXABLE_FILES`, `RAG_INDEX_MAX_INDEXABLE_BYTES` e `RAG_INDEX_TIMEOUT_SECONDS`.
 - Se un limite RAG viene superato o il timeout scade, il job invia un webhook `error` con messaggio utente comprensibile e registra nei log i dettagli tecnici del blocco.
+- Il timeout RAG interrompe le fasi bloccanti entro la deadline configurata; in produzione il processo worker del job viene terminato se resta oltre il limite.
 - Gli embedding vengono scritti prima in una collection temporanea ChromaDB e promossi alla collection finale solo al completamento della fase, evitando dati parziali incoerenti in caso di errore o timeout.
 
 ---

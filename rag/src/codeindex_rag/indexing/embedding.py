@@ -75,6 +75,9 @@ class ChromaEmbeddingService:
                     pct = min(99, int(written / total * 100))
                     progress_callback(pct)
 
+            if progress_callback:
+                progress_callback(99)
+
             self._replace_collection(
                 temporary_collection=collection,
                 temporary_name=temporary_collection_name,

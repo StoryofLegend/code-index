@@ -9,3 +9,4 @@
 rag/.env
 .pnpm-store
 /rag/.tmp/
+/.env
