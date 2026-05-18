@@ -18,9 +18,14 @@ export function SiteHeader({ isAuthenticated }: SiteHeaderProps) {
             <Link href="/">Home</Link>
           </Button>
           {isAuthenticated ? (
-            <form action="/api/auth/logout" method="post">
-              <Button type="submit">Logout</Button>
-            </form>
+            <>
+              <Button variant="ghost" asChild>
+                <Link href="/repos">Repository</Link>
+              </Button>
+              <form action="/api/auth/logout" method="post">
+                <Button type="submit">Logout</Button>
+              </form>
+            </>
           ) : (
             <Button asChild>
               <Link href="/login">Authenticate</Link>
