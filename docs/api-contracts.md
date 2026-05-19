@@ -133,7 +133,7 @@ data: {"status": "error", "errorMessage": "Clone failed: repository not found"}
 
 ### POST /api/repos/[id]/chat — Messaggio chat
 
-Endpoint gestito da Vercel AI SDK (`useChat` lato client, `streamText` lato server). Next.js riceve il messaggio, lo inoltra al RAG service e fa da proxy dello streaming verso il browser.
+Endpoint compatibile con Vercel AI SDK (`useChat` lato client). Next.js riceve il messaggio, valida utente/repository/sessione, inoltra la query al RAG service e restituisce al browser uno stream nel formato data-stream atteso dal client.
 
 **Request**
 
@@ -153,9 +153,31 @@ Content-Type: application/json
 
 > `sessionId` è opzionale alla prima chiamata; se assente, Next.js ottiene o crea l’unica `ChatSession` per la coppia `(utente, repository)` su Payload (comportamento **get-or-create** in MVP) e restituisce l’id nella risposta (header `x-chat-session-id` e/o metadati stream, da persistere lato client per i turni successivi quando saranno supportate più sessioni).
 
-**Response**
+**Response — 200 OK**
 
-Stream SSE in formato Vercel AI SDK (token per token). Next.js salva il messaggio `assistant` completo (con i `sources` ricevuti dal RAG service) nella `ChatSession` al termine dello stream.
+Stream in formato Vercel AI SDK data-stream. La risposta include l'header:
+
+```http
+x-chat-session-id: chat_session_id
+```
+
+Next.js salva la coppia `user` + `assistant` completa nella `ChatSession` solo dopo una risposta RAG completata con successo. Il messaggio `assistant` viene persistito con i `sources` ricevuti dal RAG service.
+
+**Errori**
+
+```json
+{ "error": "invalid_question", "message": "La domanda non può essere vuota." }
+```
+
+Codici principali:
+
+- `400 invalid_body | invalid_repo_id | invalid_question`
+- `401 unauthorized`
+- `403 repository_not_interrogatable`
+- `404 not_found | chat_session_not_found | no_relevant_context`
+- `502 rag_service_error | llm_error | empty_rag_response`
+- `503 rag_service_not_configured | vector_store_error`
+- `504 rag_service_timeout | llm_timeout`
 
 **Note**
 
@@ -214,7 +236,7 @@ Content-Type: application/json
 
 ### POST /chat — Query chat con retrieval
 
-Next.js inoltra la query al RAG service, che effettua il retrieval su ChromaDB, chiama l'LLM e restituisce la risposta in streaming.
+Next.js inoltra la query al RAG service, che effettua il retrieval su ChromaDB, chiama l'LLM e restituisce la risposta in streaming SSE.
 
 **Request**
 
@@ -230,7 +252,7 @@ Content-Type: application/json
 }
 ```
 
-**Response**
+**Response — 200 OK**
 
 Stream SSE token per token. Al termine dello stream viene inviato un evento finale con i metadati delle fonti usate:
 
@@ -248,9 +270,17 @@ data: [
 ]
 ```
 
+**Errori**
+
+- `400 invalid_question`: ultimo messaggio utente assente, vuoto o composto solo da spazi.
+- `404 no_relevant_context`: nessun chunk rilevante trovato per la repository/domanda.
+- `502 llm_error`: errore del provider LLM.
+- `503 vector_store_error`: ChromaDB non interrogabile.
+- `504 llm_timeout`: timeout del provider LLM.
+
 **Note**
 
-- Il RAG service filtra i chunk per `repo_id` su ChromaDB prima del retrieval.
+- Il RAG service interroga prima la collection condivisa `code_chunks` filtrando per `repo_id`; durante la transizione prova anche la collection legacy `repo_<id>` se la primaria non produce risultati.
 - Next.js legge l'evento `sources` per salvarli nel messaggio `assistant` della `ChatSession`.
 
 ---
