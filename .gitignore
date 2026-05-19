@@ -2,9 +2,12 @@
 **/__pycache__/
 *.pyc
 /rag/tests/.tmp/
+/rag/.tmp/
 /rag/.venv/
 /rag/.env
 /.nodejs-binrag/.env
 /rag/chroma_db/
 rag/.env
 .pnpm-store
+/rag/.tmp/
+/.env

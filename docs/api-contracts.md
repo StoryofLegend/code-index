@@ -64,11 +64,11 @@ Content-Type: application/json
 
 Quando c’è una run di indicizzazione attiva, la risposta può includere `indexRunId` (stesso significato del 201).
 
-**Response — 400 Bad Request** (URL non valido o repository non pubblica)
+**Response — 400 Bad Request** (URL non valido, repository non pubblica o limite superato)
 
 ```json
 {
-  "error": "invalid_url" | "repository_not_found" | "repository_private"
+  "error": "invalid_url" | "repository_not_found" | "repository_private" | "repository_limit_exceeded" | "repository_size_limit_exceeded"
 }
 ```
 
@@ -76,6 +76,8 @@ Quando c’è una run di indicizzazione attiva, la risposta può includere `inde
 
 - Il redirect alla pagina `/repos/[id]` avviene lato client in base allo `status` ricevuto.
 - La validazione dell'URL e la verifica di accessibilità pubblica avvengono prima di scrivere su Payload (vedi `gitValidation.ts`).
+- Next.js blocca l'avvio prima di creare/aggiornare la repository quando l'utente ha raggiunto `INDEX_MAX_REPOSITORIES_PER_USER` o quando la dimensione dichiarata da GitHub/GitLab supera `INDEX_MAX_REPOSITORY_SIZE_KB`.
+- I default sono `INDEX_MAX_REPOSITORIES_PER_USER=10` e `INDEX_MAX_REPOSITORY_SIZE_KB=524288` (512 MiB). Se la dimensione non è disponibile dal provider Git, il controllo preventivo lato app non blocca e resta valido il controllo lato RAG.
 - In caso di repo già esistente, Next.js aggiunge sempre l'utente corrente a `users` se non presente.
 - In caso di repo già esistente con `status = ready`, Next.js non rilancia l'indicizzazione.
 - Se la repo non è `ready` ma c’è ancora una run **valida** (entro lease e `INDEX_MAX_DURATION_MS`, con heartbeat sui webhook), un altro utente che sottomette lo stesso URL **si aggancia** alla stessa run: nessun reset e nessun nuovo `POST /index`.
@@ -231,6 +233,10 @@ Content-Type: application/json
 
 - `webhook_secret` è una stringa condivisa (variabile d'ambiente) usata dal RAG service per firmare le chiamate webhook e da Next.js per verificarle.
 - La transizione a `cloning` avviene quando il RAG notifica l’inizio lavori tramite webhook.
+- Il RAG service applica ulteriori limiti operativi configurabili: `RAG_INDEX_MAX_REPOSITORY_BYTES`, `RAG_INDEX_MAX_INDEXABLE_FILES`, `RAG_INDEX_MAX_INDEXABLE_BYTES` e `RAG_INDEX_TIMEOUT_SECONDS`.
+- Se un limite RAG viene superato o il timeout scade, il job invia un webhook `error` con messaggio utente comprensibile e registra nei log i dettagli tecnici del blocco.
+- Il timeout RAG interrompe le fasi bloccanti entro la deadline configurata; in produzione il processo worker del job viene terminato se resta oltre il limite.
+- Gli embedding vengono scritti prima in una collection temporanea ChromaDB e promossi alla collection finale solo al completamento della fase, evitando dati parziali incoerenti in caso di errore o timeout.
 
 ---
 
@@ -368,6 +374,26 @@ Gli aggiornamenti successivi durante la fase di embedding non includono `summary
 }
 ```
 
+Esempi di messaggi controllati per limiti e timeout:
+
+```json
+{
+  "repo_id": "payload_repo_id",
+  "status": "error",
+  "progress": 0,
+  "error_message": "Repository troppo grande per essere indicizzata."
+}
+```
+
+```json
+{
+  "repo_id": "payload_repo_id",
+  "status": "error",
+  "progress": 0,
+  "error_message": "Timeout raggiunto. Il repository è troppo grande per essere elaborato."
+}
+```
+
 **Response — 200 OK**
 
 ```json
@@ -385,6 +411,6 @@ Se `index_run_id` non è valido per la run corrente, il corpo è `{ "ok": true, 
 **Note**
 
 - Agli eventi non terminali, Next.js aggiorna `lastIndexHeartbeatAt` e ricalcola `indexLeaseUntil` (now + `INDEX_LEASE_MS`). Su `ready` o `error` azzera i campi di run attiva (`indexRunId`, `indexStartedAt`, `indexLeaseUntil`).
-- Il `summary` viene inviato nella fase `summarizing` così che il resoconto sia visibile all'utente prima del completamento degli embedding (reveal progressivo).
+- Il `summary` viene inviato nella fase `embedding` così che il resoconto sia visibile all'utente prima del completamento degli embedding (reveal progressivo).
 - `progress` è rilevante solo durante la fase `embedding` (0–100); nelle altre fasi vale `0`.
 - Next.js valida `X-Webhook-Secret` prima di applicare qualsiasi aggiornamento.
