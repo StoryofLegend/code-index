@@ -2,7 +2,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from typing import Literal
-from codeindex_rag.db.chroma import get_chroma_client
+from app.db.chroma import get_chroma_client
 
 logger = logging.getLogger(__name__)
 

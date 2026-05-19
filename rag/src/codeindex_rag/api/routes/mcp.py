@@ -8,6 +8,7 @@ from typing import Literal
 
 from codeindex_rag.static_analysis.pipeline import StaticAnalysisPipeline, RepositoryNotIndexedError
 from codeindex_rag.static_analysis.enrichment import GroqFindingsEnricher
+from chromadb.errors import InvalidCollectionException
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/mcp", tags=["mcp"])
@@ -65,6 +66,13 @@ def run_static_analysis_tool(payload: RunStaticAnalysisInput) -> RunStaticAnalys
             target=payload.target,
             file_path=payload.file_path,
         )
+
+    except InvalidCollectionException:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="repository_not_indexed"
+        )
+
     except RepositoryNotIndexedError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
