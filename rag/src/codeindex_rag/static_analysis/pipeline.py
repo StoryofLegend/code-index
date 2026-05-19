@@ -34,7 +34,10 @@ class StaticAnalysisPipeline:
         collection = client.get_collection(f"repo_{repo_id}")
         # Se la collection non esiste, ChromaDB lancia eccezione:
         # catturala e rilancia come RepositoryNotIndexedError
-
+        try:
+            collection = client.get_collection(f"repo_{repo_id}")
+        except Exception:
+            raise RepositoryNotIndexedError(f"Repository {repo_id} is not indexed")
         if target == "file":
             # Filtra i chunk per file_path usando i metadati ChromaDB
             results = collection.get(

@@ -10,7 +10,8 @@ from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_ENRICHMENT_MODEL = 'openai/gpt-oss-120b'
+# FIX
+DEFAULT_ENRICHMENT_MODEL = 'llama-3.3-70b-versatile'
 
 ENRICHMENT_PROMPT = PromptTemplate(
     """
