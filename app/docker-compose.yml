@@ -28,7 +28,7 @@ services:
     logging:
       driver: none
   chromadb:
-    image: chromadb/chroma:0.5.15
+    image: chromadb/chroma:0.5.23
     ports:
       - "8001:8000"
     volumes:
