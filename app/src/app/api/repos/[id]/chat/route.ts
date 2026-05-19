@@ -263,25 +263,30 @@ export async function POST(
       userId: resolved.userId,
     })
     if (repoOrError instanceof Response) return repoOrError
-
+  
     try {
-      const result = await runStaticAnalysis({
+      const mcpResult = await callMcpStaticAnalysis({
         repoId: resolved.repoNumericId,
         target: resolved.staticAnalysis.target,
         filePath: resolved.staticAnalysis.filePath,
       })
-      return Response.json(result, { status: 200 })
-    } catch (err) {
-      if (err instanceof StaticAnalysisError) {
+      if (mcpResult.error) {
         const statusMap: Record<string, number> = {
           repository_not_indexed: 404,
-          invalid_analysis_request: 422,
-          rag_service_error: 502,
+          file_path_required_for_file_target: 422,
+          invalid_target: 422,
+          pipeline_error: 502,
+          enrichment_error: 502,
         }
-        return Response.json({ error: err.code }, { status: statusMap[err.code] ?? 500 })
+        return Response.json({ error: mcpResult.error }, { status: statusMap[mcpResult.error] ?? 500 })
       }
+      return Response.json(mcpResult, { status: 200 })
+    } catch (err) {
       return Response.json({ error: 'internal_error' }, { status: 500 })
-    }
+    }  
+  
+  
+  
   }
 
   const payload = await getPayload({ config })
