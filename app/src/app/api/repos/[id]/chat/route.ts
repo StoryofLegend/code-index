@@ -18,6 +18,7 @@ import {
   getOrCreateChatSession,
 } from '@/lib/server/chat-session'
 
+import { callMcpStaticAnalysis } from '@/lib/server/mcp-static-analysis'
 
 import { getRepositoryIfUserHasAccess } from '@/lib/server/repo-user-access'
 import { getAuthSession } from '@/lib/server/auth-session'
@@ -281,7 +282,7 @@ export async function POST(
         return Response.json({ error: mcpResult.error }, { status: statusMap[mcpResult.error] ?? 500 })
       }
       return Response.json(mcpResult, { status: 200 })
-    } catch (err) {
+    } catch (_err) {
       return Response.json({ error: 'internal_error' }, { status: 500 })
     }  
   
