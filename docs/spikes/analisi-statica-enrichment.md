@@ -1,247 +1,183 @@
-# Spike Tecnico - Analisi Statica con Enrichment AI
+# Spike — Tool MCP per Analisi Statica con Enrichment AI
 
-## Indice
+## Obiettivo
 
-- [1. Obiettivo](#1-obiettivo)
-- [2. Domanda dello Spike](#2-domanda-dello-spike)
-- [3. Vincoli e Contesto](#3-vincoli-e-contesto)
-- [4. Approcci Valutati](#4-approcci-valutati)
-- [5. Architettura Implementata](#5-architettura-implementata)
-- [6. Decisioni Prese e Motivazioni](#6-decisioni-prese-e-motivazioni)
-- [7. Criteri di Completamento — Verifica](#7-criteri-di-completamento--verifica)
-- [8. Limiti e Debito Tecnico](#8-limiti-e-debito-tecnico)
-- [9. Conclusione](#9-conclusione)
-- [10. User Story Suggerita per il Seguito](#10-user-story-suggerita-per-il-seguito)
-- [Riferimenti](#riferimenti)
+Implementare un tool MCP `run_static_analysis` integrato nel backend per eseguire scansioni statiche su repository o singoli file e produrre findings strutturati arricchiti da un modello AI.
 
 ---
 
-## 1. Obiettivo
-
-Verificare la fattibilità di un tool dedicato all'analisi statica del codice, integrato nel backend esistente di CodeIndex, che produca findings strutturati arricchiti da un modello AI con spiegazioni comprensibili e suggerimenti di fix.
-
-L'obiettivo non è costruire un sistema di analisi statica completo e production-ready, ma dimostrare che il flusso end-to-end — dalla ricezione della richiesta alla restituzione dei findings arricchiti — è realizzabile sull'architettura attuale senza introdurre nuove dipendenze infrastrutturali significative.
-
----
-
-## 2. Domanda dello Spike
-
-> **Era possibile aggiungere un tool di analisi statica con enrichment AI al sistema CodeIndex, riutilizzando l'infrastruttura esistente (ChromaDB, Groq, FastAPI, Next.js) senza rompere il flusso chat già funzionante?**
-
-**Risposta: Sì. L'approccio è validato.**
-
----
-
-## 3. Vincoli e Contesto
-
-### Vincoli funzionali dichiarati
-
-- Supporto ai target `"repo"` (analisi sull'intero repository indicizzato) e `"file"` (analisi su singolo file tramite `filePath` valido).
-- Validazione del `filePath` per analisi mirate: richieste `target: "file"` senza `filePath` devono essere rifiutate.
-- Formato findings consistente e serializzabile contenente almeno: severità, categoria, `filePath`, linea e descrizione tecnica.
-- Gestione errori compatibile con il frontend chat esistente.
-
-### Vincoli architetturali rilevati durante lo spike
-
-- **Nessuna API key AI disponibile nel backend Next.js**: il layer Next.js non ha accesso a credenziali di modelli AI. Tutte le chiamate AI devono transitare dal RAG service Python, dove `GROQ_API_KEY` è già configurata.
-- **ChromaDB già popolato**: i chunk indicizzati risiedono in ChromaDB con metadati strutturati (`file_path`, `start_line`, `end_line`, `language`). È il punto di accesso naturale per recuperare i sorgenti da analizzare.
-- **Flusso chat già funzionante**: le modifiche al `chat/route.ts` non devono alterare il comportamento della chat normale, che usa ancora uno stub (`MockLanguageModelV1`) in attesa dell'integrazione RAG reale.
-
----
-
-## 4. Approcci Valutati
-
-### 4.1 Enrichment nel backend Next.js tramite Anthropic SDK
-
-**Descrizione:** il RAG service restituisce i raw findings, il backend Next.js li arricchisce chiamando direttamente l'API Anthropic.
-
-**Punti di forza:** separazione netta delle responsabilità; il RAG fa solo analisi, Next.js fa solo enrichment.
-
-**Punti di debolezza:** richiede `ANTHROPIC_API_KEY` nel backend Next.js, che non è presente nell'infrastruttura attuale; introduce una nuova dipendenza esterna non prevista.
-
-**Esito: scartato** per incompatibilità con i vincoli infrastrutturali reali del progetto.
-
----
-
-### 4.2 Enrichment nel RAG service tramite Groq già configurato
-
-**Descrizione:** il RAG service gestisce l'intero ciclo — recupera i chunk da ChromaDB, esegue l'analisi statica, arricchisce i findings con il modello Groq già in uso per la summary generation, restituisce il risultato completo al backend Next.js.
-
-**Punti di forza:** riutilizza `GROQ_API_KEY` e `LlamaIndexGroqSummaryGenerator` già presenti; nessuna nuova credenziale o dipendenza infrastrutturale; il backend Next.js rimane un semplice coordinatore HTTP; pattern identico a `summary_generation.py` già validato in produzione.
-
-**Punti di debolezza:** il RAG service diventa responsabile sia dell'analisi sia dell'enrichment AI, aumentando il suo perimetro di responsabilità; latenza dell'endpoint più alta per la chiamata Groq sincrona.
-
-**Esito: adottato.**
-
----
-
-### 4.3 MCP server dedicato (protocollo Anthropic MCP)
-
-**Descrizione:** implementare un server MCP formale secondo il protocollo Model Context Protocol di Anthropic, esposto come tool invocabile dal modello AI.
-
-**Punti di forza:** architettura più aderente alla terminologia dello spike; separazione esplicita del tool.
-
-**Punti di debolezza:** introduce complessità infrastrutturale significativa (server MCP separato, configurazione del protocollo); per lo scopo dello spike — validare il flusso funzionale — è sovradimensionato rispetto al valore aggiunto.
-
-**Esito: scartato per questo spike.** Il termine "tool MCP" nello spike è stato interpretato come "tool AI-invocabile" in senso funzionale, non come implementazione del protocollo MCP di Anthropic. Se il team intende MCP in senso stretto, è un delta da affrontare in una user story successiva.
-
----
-
-## 5. Architettura Implementata
-
-Il flusso end-to-end implementato è il seguente:
+## Architettura
 
 ```
-Browser
-  │  POST /api/repos/[id]/chat
-  │  { messages, staticAnalysis: { target, filePath? } }
-  ▼
-Next.js — chat/route.ts
-  │  1. Validazione Zod del body (chatPostBodySchema esteso)
-  │  2. Validazione semantica: target "file" richiede filePath
-  │  3. Verifica repo in stato "ready"
-  │  4. Branch: staticAnalysis presente → chiama RAG service
-  ▼
-RAG Service — POST /static-analysis
-  │  5. StaticAnalysisPipeline.run()
-  │     ├── target "repo": recupera tutti i chunk del repo da ChromaDB
-  │     └── target "file": recupera chunk filtrati per file_path
-  │  6. Analisi statica sui chunk (pattern matching sul testo)
-  │  7. GroqFindingsEnricher.enrich()
-  │     └── structured_predict su EnrichedFindingList via Groq
-  │  8. Restituisce StaticAnalysisResponse con findings arricchiti + summary
-  ▼
-Next.js — static-analysis.ts
-  │  9. Normalizzazione snake_case → camelCase
-  │  10. Response.json(result, { status: 200 })
-  ▼
-Browser
+Next.js (route.ts)
+    │
+    │  POST /mcp/tools/run_static_analysis
+    ▼
+FastAPI (mcp.py)
+    │
+    ├──► StaticAnalysisPipeline  →  ChromaDB (chunks indicizzati)
+    │         │
+    │         └── RawFinding[]
+    │
+    └──► GroqFindingsEnricher  →  Groq LLM (structured_predict)
+              │
+              └── EnrichedFinding[]
 ```
 
-### File prodotti
-
-**RAG service (Python):**
-
-| File | Descrizione |
-|---|---|
-| `rag/src/codeindex_rag/static_analysis/pipeline.py` | Recupero chunk da ChromaDB e analisi statica |
-| `rag/src/codeindex_rag/static_analysis/enrichment.py` | Enrichment AI via Groq con `structured_predict` |
-| `rag/src/codeindex_rag/api/routes/static_analysis.py` | Endpoint FastAPI `POST /static-analysis` |
-| `rag/src/codeindex_rag/app.py` | Registrazione del nuovo router (modifica) |
-
-**Backend Next.js (TypeScript):**
-
-| File | Descrizione |
-|---|---|
-| `app/src/types/static-analysis.ts` | Tipi condivisi: `StaticAnalysisFinding`, `EnrichedFinding`, `StaticAnalysisEnrichedResult` |
-| `app/src/lib/server/static-analysis.ts` | Fetch al RAG service e normalizzazione della risposta |
-| `app/src/lib/server/chat-request.ts` | Schema Zod esteso con campo `staticAnalysis` opzionale (modifica) |
-| `app/src/app/api/repos/[id]/chat/route.ts` | Branch static analysis nel POST handler (modifica) |
+Il frontend Next.js non chiama più direttamente `/static-analysis` ma invoca il tool MCP esposto su `/mcp/tools/run_static_analysis`. La pipeline e l'enrichment vivono entrambi nel RAG service Python.
 
 ---
 
-## 6. Decisioni Prese e Motivazioni
+## File implementati
 
-### Enrichment nel RAG service, non in Next.js
-
-L'enrichment vive nel RAG service perché `GROQ_API_KEY` è già configurata lì e il pattern `structured_predict` su `PromptTemplate` è identico a quello già validato in `LlamaIndexGroqSummaryGenerator`. Spostare l'enrichment in Next.js avrebbe richiesto l'introduzione di una nuova API key e di una nuova dipendenza (`@anthropic-ai/sdk`) non presenti nell'infrastruttura attuale.
-
-### Riuso delle stesse env var del summary generator
-
-`GroqFindingsEnricher` legge `GROQ_API_KEY`, `RAG_SUMMARY_MODEL` e `RAG_SUMMARY_FALLBACK_MODEL` — le stesse variabili già usate da `LlamaIndexGroqSummaryGenerator`. Nessuna nuova variabile d'ambiente da configurare.
-
-### Branch nel chat route, flusso chat invariato
-
-La biforcazione su `staticAnalysis` nel body è posizionata prima di tutto il codice chat esistente. Se `staticAnalysis` non è presente nel body, il comportamento è identico a prima: nessuna regressione sul flusso chat già funzionante.
-
-### Analisi statica su chunk ChromaDB, non sui sorgenti raw
-
-Per lo spike, l'analisi opera sui chunk già indicizzati in ChromaDB piuttosto che sui file sorgente raw. Questo evita la necessità di un accesso separato al filesystem o a git, sfruttando l'infrastruttura già presente. Il trade-off è che la precisione dell'analisi è limitata dalla granularità dei chunk. Per una soluzione production-ready, si veda la sezione [Limiti e Debito Tecnico](#8-limiti-e-debito-tecnico).
-
-### Regole di analisi statica come pattern matching testuale
-
-Per lo spike sono state implementate regole minimali su pattern testuali (`eval(`, `password`, `TODO`). La scelta è deliberata: l'obiettivo dello spike era validare il flusso end-to-end, non la qualità dell'analisi. Le regole sono sufficienti a produrre findings strutturati che attraversano l'intera pipeline.
+| File | Layer | Ruolo |
+|---|---|---|
+| `codeindex_rag/static_analysis/pipeline.py` | Backend Python | Recupera chunks da ChromaDB, applica regole di pattern matching, restituisce `RawFinding[]` |
+| `codeindex_rag/static_analysis/enrichment.py` | Backend Python | Chiama Groq via `structured_predict`, arricchisce ogni finding con `explanation` e `suggested_fix` |
+| `codeindex_rag/static_analysis/mcp_server.py` | Backend Python | Server MCP stdio — espone `run_static_analysis` come tool MCP nativo |
+| `codeindex_rag/api/routes/mcp.py` | Backend Python | Endpoint FastAPI HTTP che espone lo stesso tool su `/mcp/tools/run_static_analysis` |
+| `codeindex_rag/api/routes/static_analysis.py` | Backend Python | Endpoint FastAPI originale `/static-analysis` (mantenuto per compatibilità) |
+| `app/src/lib/server/mcp-static-analysis.ts` | Frontend Next.js | Client HTTP che chiama l'endpoint MCP e normalizza snake_case → camelCase |
+| `app/src/lib/server/chat-request.ts` | Frontend Next.js | Schema Zod per validare il body della richiesta chat, incluso il campo `staticAnalysis` |
+| `app/src/app/api/repos/[id]/chat/route.ts` | Frontend Next.js | Route handler — intercetta le richieste di analisi statica e le inoltra al tool MCP |
 
 ---
 
-## 7. Criteri di Completamento — Verifica
+## Contratto del tool MCP
 
-| # | Criterio | Stato | Note |
-|---|---|---|---|
-| 1 | Il backend invoca il tool quando riceve una richiesta di analisi statica valida | ✅ | Branch `staticAnalysis` in `chat/route.ts` → chiama `runStaticAnalysis()` |
-| 2 | Con target `"repo"`, analisi sull'intero repository indicizzato | ✅ | `pipeline.run()` senza filtro `where` recupera tutti i chunk del repo |
-| 3 | Con target `"file"`, analisi esclusivamente sul file selezionato tramite `filePath` valido | ✅ | `pipeline.run()` con `where: { file_path: { $eq: file_path } }` |
-| 4 | Il tool restituisce findings con severità, categoria, `filePath`, linea e descrizione | ✅ | `RawFinding` dataclass + `StaticAnalysisFinding` TypeScript type |
-| 5 | I findings vengono processati dal modello AI per generare spiegazioni e suggerimenti | ✅ | `GroqFindingsEnricher.enrich()` via `structured_predict` su `EnrichedFindingList` |
-| 6 | L'enrichment AI mantiene i riferimenti originali ai findings | ✅ | `EnrichedFinding` estende `RawFinding`: tutti i campi originali conservati |
-| 7 | Nessuna anomalia → esito positivo con summary degli elementi analizzati | ✅ | Branch `findings == []` restituisce `StaticAnalysisResponse` con summary descrittivo |
-| 8 | Errore durante l'analisi → errore gestibile dal frontend con messaggio comprensibile | ✅ | `StaticAnalysisError` con codici mappati a HTTP status (404, 422, 502, 500) |
-| 9 | Richieste invalide rifiutate con validazione coerente | ✅ | `target: "file"` senza `filePath` → 422; repo non indicizzato → `RepositoryNotIndexedError` → 404 |
+### Input
 
----
+```json
+{
+  "repo_id": "string",
+  "target": "repo" | "file",
+  "file_path": "string (obbligatorio se target='file')"
+}
+```
 
-## 8. Limiti e Debito Tecnico
+### Output — findings trovati
 
-### Analisi statica: regole minimali
+```json
+{
+  "findings": [
+    {
+      "severity": "critical" | "high" | "medium" | "low",
+      "category": "security" | "maintainability" | ...,
+      "file_path": "src/example.py",
+      "line": 42,
+      "description": "Uso di eval() pericoloso",
+      "explanation": "...",
+      "suggested_fix": "..."
+    }
+  ],
+  "summary": "Trovati 3 findings (1 critical, 1 high) su 5 file.",
+  "analyzed_files": 5,
+  "analyzed_lines": 320
+}
+```
 
-Le regole di analisi implementate sono pattern matching testuale su keyword (`eval(`, `password`, `TODO`). Non costituiscono un'analisi statica reale. Per findings affidabili e precisi a livello di AST, è necessario integrare un tool dedicato come **semgrep** o **ast-grep**, che operino sui sorgenti raw e non sui chunk ChromaDB.
+### Output — nessuna anomalia
 
-**Trigger per affrontarlo:** quando la user story di analisi statica viene portata in produzione.
+```json
+{
+  "findings": [],
+  "summary": "Nessuna anomalia rilevata. Analizzati 5 file.",
+  "analyzed_files": 5,
+  "analyzed_lines": 320
+}
+```
 
-### Analisi su chunk, non su sorgenti raw
+### Errori
 
-L'analisi opera sui chunk indicizzati in ChromaDB. Un chunk può contenere un frammento di funzione, non il file completo. Questo introduce falsi negativi (pattern che si trovano a cavallo di due chunk non vengono rilevati) e rende il numero di riga (`start_line` del chunk) una approssimazione, non una posizione esatta.
-
-**Trigger per affrontarlo:** integrazione di semgrep che operi sul repository clonato.
-
-### Nessun test automatizzato
-
-I test descritti per la verifica dei criteri non sono stati aggiunti al codebase come parte dello spike. È prassi normale per uno spike; vanno aggiunti nella user story reale che seguirà.
-
-**Trigger per affrontarlo:** apertura della user story di analisi statica production-ready.
-
-### Nessuna persistenza dei risultati
-
-I findings arricchiti vengono restituiti al browser ma non persistiti su Payload CMS. Non è possibile consultare analisi precedenti o confrontare risultati nel tempo.
-
-**Trigger per affrontarlo:** se emerge come requisito nella user story successiva.
-
-### Termine "MCP" non corrisponde al protocollo Anthropic MCP
-
-Lo spike usa il termine "tool MCP" in senso funzionale. Quello implementato è un endpoint REST (`POST /static-analysis`) nel RAG service FastAPI, non un server che implementa il Model Context Protocol di Anthropic. Se il team intende MCP in senso stretto, l'implementazione di un server MCP formale è un delta separato da valutare.
-
----
-
-## 9. Conclusione
-
-Lo spike ha risposto positivamente alla domanda di fattibilità. Il flusso end-to-end — ricezione richiesta → recupero chunk da ChromaDB → analisi statica → enrichment AI via Groq → restituzione findings arricchiti — è implementabile sull'architettura attuale di CodeIndex senza introdurre nuove credenziali, nuovi servizi infrastrutturali o breaking changes sul flusso chat esistente.
-
-La scelta chiave è stata collocare l'enrichment AI nel RAG service Python, riutilizzando il pattern `LlamaIndexGroqSummaryGenerator` già validato e le variabili d'ambiente già configurate, invece di introdurre una dipendenza AI nel backend Next.js.
-
-Il prototipo soddisfa tutti e nove i criteri di completamento dichiarati nello spike. Le limitazioni identificate (regole di analisi minimali, analisi su chunk anziché su sorgenti raw, assenza di test e persistenza) sono note e non inficiano la validità dell'approccio architetturale dimostrato.
+| Codice | HTTP | Causa |
+|---|---|---|
+| `file_path_required_for_file_target` | 422 | `target='file'` senza `file_path` |
+| `repository_not_indexed` | 404 | Repo non presente in ChromaDB |
+| `pipeline_error` | 502 | Errore interno durante l'analisi |
+| `enrichment_error` | 502 | Errore durante la chiamata al modello AI |
 
 ---
 
-## 10. User Story Suggerita per il Seguito
+## Pipeline Python — dettaglio
 
-> **Come sviluppatore, voglio che l'analisi statica usi semgrep sui sorgenti raw del repository clonato, in modo da ottenere findings precisi a livello di AST con numero di riga esatto e nessun falso negativo legato alla granularità dei chunk.**
+### `StaticAnalysisPipeline`
 
-**Criteri di accettazione aggiuntivi rispetto a questo spike:**
-- I findings riportano il numero di riga esatto nel file sorgente, non l'approssimazione del chunk.
-- Le regole di analisi sono configurabili (ruleset semgrep selezionabile per linguaggio).
-- I risultati di analisi vengono persistiti su Payload CMS e consultabili nella UI.
-- I test automatizzati coprono tutti i criteri di completamento.
+Recupera i chunks del repository da ChromaDB e applica regole di pattern matching sul testo sorgente.
 
-**Dipendenze:** accesso al repository clonato da parte del RAG service (già disponibile durante la pipeline di indicizzazione in `RepositoryIndexingPipeline`).
+Regole implementate nello spike:
+
+| Pattern | Severity | Category |
+|---|---|---|
+| `TODO` | medium | maintainability |
+| `password` | high | security |
+| `eval(` | critical | security |
+
+Per target `file`, filtra i chunks tramite metadata `file_path`. Per target `repo`, recupera tutti i chunks della collection.
+
+Se la collection non esiste (repo non indicizzato), lancia `RepositoryNotIndexedError` che viene mappata su HTTP 404.
+
+### `GroqFindingsEnricher`
+
+Chiama il modello Groq tramite `llama_index` con `structured_predict`, forzando l'output su `EnrichedFindingList` (Pydantic). Il prompt è in italiano e richiede al modello:
+
+- `explanation` — spiegazione del problema in max 3 frasi
+- `suggested_fix` — suggerimento pratico in max 3 frasi
+
+Supporta fallback su un secondo modello tramite `RAG_SUMMARY_FALLBACK_MODEL`.
+
+Variabili d'ambiente rilevanti:
+
+```
+GROQ_API_KEY
+RAG_SUMMARY_MODEL          # default: llama-3.3-70b-versatile
+RAG_SUMMARY_FALLBACK_MODEL # opzionale
+```
 
 ---
 
-## Riferimenti
+## Integrazione Next.js — dettaglio
 
-- [FastAPI — documentazione ufficiale](https://fastapi.tiangolo.com)
-- [ChromaDB — metadata filtering](https://docs.trychroma.com/guides#filtering-by-metadata)
-- [LlamaIndex — structured_predict](https://docs.llamaindex.ai/en/stable/module_guides/querying/structured_outputs/)
-- [Groq API — documentazione ufficiale](https://console.groq.com/docs/overview)
-- [semgrep — analisi statica open source](https://semgrep.dev/docs/)
-- [ast-grep — tool AST-based per code analysis](https://ast-grep.github.io)
-- [Model Context Protocol — Anthropic](https://modelcontextprotocol.io/introduction)
+Il `route.ts` intercetta le richieste con `staticAnalysis` nel body prima del normale flusso chat:
+
+```
+POST /api/repos/[id]/chat
+Body: { messages: [...], staticAnalysis: { target: "repo" } }
+    │
+    ├── validateStaticAnalysisRequest()   ← validazione locale
+    ├── requireReadyRepository()          ← verifica repo status
+    └── callMcpStaticAnalysis()           ← chiamata al tool MCP
+            │
+            └── Response.json(result, { status: 200 })
+```
+
+Il client `mcp-static-analysis.ts` normalizza la risposta dal backend (snake_case) nel formato TypeScript (camelCase) atteso dai componenti frontend.
+
+---
+
+## Criteri di completamento
+
+| # | Criterio | Stato |
+|---|---|---|
+| 1 | Il backend invoca il tool MCP `run_static_analysis` per richieste di analisi valide | Ok |
+| 2 | Con `target='repo'` analizza l'intero repository indicizzato | Ok |
+| 3 | Con `target='file'` analizza solo il file indicato da `filePath` | Ok |
+| 4 | I findings contengono severity, categoria, filePath, linea e descrizione | Ok |
+| 5 | I findings vengono arricchiti dal modello AI con explanation e suggested_fix | Ok |
+| 6 | L'enrichment mantiene i riferimenti originali (file, riga, severity, categoria) | Ok |
+| 7 | Nessuna anomalia → risposta positiva con summary degli elementi analizzati | Ok |
+| 8 | Errori durante l'analisi → risposta gestibile dal frontend con codice comprensibile | Ok |
+| 9 | Richieste invalide rifiutate con validazione coerente | Ok |
+
+---
+
+## Limitazioni dello spike e note per la produzione
+
+**Pattern matching semplificato.** Le regole in `pipeline.py` sono basate su confronto testuale (`in source.lower()`). In produzione andrebbero sostituite con tool specializzati come `semgrep` o `ast-grep` che operano sull'AST e producono findings molto più precisi con meno falsi positivi.
+
+**Duplicazione pipeline/enrichment.** La logica di `mcp.py` e `static_analysis.py` è quasi identica. Prima di andare in produzione va estratta in un service layer condiviso.
+
+**Nessuna paginazione sui findings.** Su repository grandi il numero di findings può essere elevato. Valutare paginazione o un limite massimo di findings per risposta.
+
+**Enrichment sincrono e bloccante.** La chiamata a Groq è sincrona. Su grandi volumi di findings può causare timeout. In produzione considerare elaborazione asincrona (task queue) con polling dal frontend.
+
+**`mcp_server.py` non usato in produzione.** Il server MCP stdio è presente ma il flusso reale passa dall'endpoint HTTP FastAPI. Il server stdio è utile per integrazioni dirette con client MCP (es. Claude Desktop) ma per il backend Next.js l'endpoint HTTP è sufficiente.
