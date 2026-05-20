@@ -5,6 +5,7 @@ import { useChat, type Message } from '@ai-sdk/react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import MarkdownMessage from './markdown-message'
 
 type RepoChatPanelProps = {
   repoId: string
@@ -79,7 +80,11 @@ export default function RepoChatPanel({
             <span className="mb-1 block text-xs font-medium uppercase text-slate-500">
               {m.role === 'user' ? 'Tu' : 'Assistente'}
             </span>
-            <div className="whitespace-pre-wrap text-slate-900">{m.content}</div>
+            {m.role === 'assistant' ? (
+              <MarkdownMessage content={m.content} />
+            ) : (
+              <div className="whitespace-pre-wrap text-slate-900">{m.content}</div>
+            )}
           </li>
         ))}
         {streaming && (
