@@ -7,8 +7,8 @@ const cucumberConfig = {
   ],
   format: ['@cucumber/pretty-formatter'],
   publishQuiet: true,
-  // Scenari marcati @pending sono documentazione / work in progress (es. indicizzazione_repository.feature).
-  tags: 'not @pending',
+  // Scenari marcati @pending e @manual sono documentazione o verifiche manuali.
+  tags: 'not @pending and not @manual',
 }
 
 export default cucumberConfig

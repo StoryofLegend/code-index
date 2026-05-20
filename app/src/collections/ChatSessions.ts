@@ -67,8 +67,8 @@ export const ChatSessions: CollectionConfig = {
           },
           fields: [
             { name: 'filePath', type: 'text', required: true },
-            { name: 'startLine', type: 'number', required: true },
-            { name: 'endLine', type: 'number', required: true },
+            { name: 'startLine', type: 'number' },
+            { name: 'endLine', type: 'number' },
           ],
         },
       ],
