@@ -9,6 +9,7 @@ from typing import Literal
 from codeindex_rag.static_analysis.pipeline import StaticAnalysisPipeline, RepositoryNotIndexedError
 from codeindex_rag.static_analysis.enrichment import GroqFindingsEnricher
 from chromadb.errors import InvalidCollectionException
+from codeindex_rag.db.chroma import get_chroma_client
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/mcp", tags=["mcp"])
