@@ -8,10 +8,6 @@ import {
   type ChatPostBody,
 } from '@/lib/server/chat-request'
 
-import {
-  runStaticAnalysis,
-  StaticAnalysisError,
-} from '@/lib/server/static-analysis'
 
 import {
   getChatSessionIfUserHasAccess,
