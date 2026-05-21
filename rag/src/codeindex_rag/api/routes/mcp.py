@@ -122,3 +122,19 @@ def run_static_analysis_tool(payload: RunStaticAnalysisInput) -> RunStaticAnalys
         analyzed_files=result.analyzed_files,
         analyzed_lines=result.analyzed_lines,
     )
+
+@router.get("/repos/{repo_id}/files", status_code=status.HTTP_200_OK)
+def list_repo_files(repo_id: str) -> dict:
+    try:
+        client = get_chroma_client()
+        collection = client.get_collection(f"repo_{repo_id}")
+    except Exception:
+        raise HTTPException(status_code=404, detail="repository_not_indexed")
+
+    results = collection.get(include=["metadatas"])
+    file_paths = sorted({
+        m["file_path"]
+        for m in results["metadatas"]
+        if m.get("file_path")
+    })
+    return {"files": file_paths}
