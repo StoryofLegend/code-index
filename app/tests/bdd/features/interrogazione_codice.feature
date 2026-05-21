@@ -42,7 +42,7 @@ Feature: Interrogazione del codice
     Then il campo di input della chat è disabilitato
     And è visibile il testo "Repository non interrogabile."
 
-  @pending
+  @manual
   Scenario: Fallimento del servizio LLM o errore di rete
     Given che sono autenticato
     And che esiste una repository in stato "ready" a cui ho accesso
@@ -52,7 +52,7 @@ Feature: Interrogazione del codice
     And il campo chat resta disponibile
     And posso riprovare senza ricaricare la pagina
 
-  @pending
+  @manual
   Scenario: Invio multiplo durante la generazione della risposta
     Given che sono autenticato
     And che esiste una repository in stato "ready" a cui ho accesso
@@ -63,7 +63,7 @@ Feature: Interrogazione del codice
     Then il sistema impedisce un secondo invio
     And non vengono create risposte duplicate nella chat
 
-  @pending
+  @manual
   Scenario: La risposta mostra fonti strutturate quando disponibili
     Given che sono autenticato
     And che esiste una repository in stato "ready" a cui ho accesso

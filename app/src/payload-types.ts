@@ -222,8 +222,8 @@ export interface ChatSession {
         sources?:
           | {
               filePath: string;
-              startLine: number;
-              endLine: number;
+              startLine?: number | null;
+              endLine?: number | null;
               id?: string | null;
             }[]
           | null;
