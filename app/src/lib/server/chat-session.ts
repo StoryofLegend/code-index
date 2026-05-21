@@ -39,3 +39,38 @@ export async function getOrCreateChatSession(
 
   return created as ChatSession
 }
+
+function relationId(value: unknown): number | null {
+  if (typeof value === 'number') return value
+  if (value && typeof value === 'object' && 'id' in value && typeof value.id === 'number') {
+    return value.id
+  }
+  return null
+}
+
+/**
+ * Verifica che una sessione esplicita appartenga alla coppia (userId, repoId).
+ */
+export async function getChatSessionIfUserHasAccess(
+  payload: Payload,
+  params: { sessionId: string | number; userId: number; repoId: number },
+): Promise<ChatSession | null> {
+  const session = await payload
+    .findByID({
+      collection: 'chat-sessions',
+      id: params.sessionId,
+      depth: 0,
+      overrideAccess: true,
+    })
+    .catch(() => null)
+
+  if (!session) return null
+
+  const repoId = relationId(session.repo)
+  const userId = relationId(session.user)
+  if (repoId !== params.repoId || userId !== params.userId) {
+    return null
+  }
+
+  return session as ChatSession
+}
