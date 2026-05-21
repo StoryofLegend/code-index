@@ -50,8 +50,15 @@ Gli embedding vengono scritti in una collection temporanea ChromaDB e promossi a
 ## Test
 
 ```bash
-python -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+La suite include anche test di integrazione deterministici per la pipeline di
+indicizzazione backend. Questi test costruiscono una repository Git locale,
+la caricano in un workspace isolato tramite un provider basato su
+`GitPythonProvider`, generano il contesto summary, producono chunk, scrivono su
+una istanza ChromaDB temporanea e catturano i webhook HTTP locali. Non
+richiedono rete, `GROQ_API_KEY` o servizi esterni.
 
 ### Live integration test
 
