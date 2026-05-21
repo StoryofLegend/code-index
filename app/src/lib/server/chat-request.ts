@@ -24,6 +24,7 @@ export function lastNonEmptyUserMessage(messages: ChatPostBody['messages']): { c
 
   const content = last.content.trim()
   return content.length > 0 ? { content } : null
+}
 export function validateStaticAnalysisRequest(
   req: ChatPostBody['staticAnalysis']
 ): { valid: true } | { valid: false; error: string } {
