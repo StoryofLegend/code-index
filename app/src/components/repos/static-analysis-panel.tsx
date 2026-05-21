@@ -59,8 +59,7 @@ export default function StaticAnalysisPanel({ repoId, disabled, onRequest }: Pro
 
   return (
     <div className="flex flex-col gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
-      <p className="text-sm font-medium text-slate-700">Seleziona il target dell'analisi</p>
-
+        <p className="text-sm font-medium text-slate-700">{"Seleziona il target dell'analisi"}</p>
       <div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" onClick={handleWholeRepo}>
           Whole Repo
