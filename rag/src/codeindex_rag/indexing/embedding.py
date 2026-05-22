@@ -9,6 +9,8 @@ from chromadb import Collection
 
 from codeindex_rag.chroma import get_chroma_client
 from codeindex_rag.indexing.chunking import RepositoryChunk
+import os
+import chromadb.config
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +46,13 @@ class ChromaEmbeddingService:
         embedding_function: chromadb.EmbeddingFunction | None = None,
         batch_size: int = EMBEDDING_BATCH_SIZE,
     ) -> None:
-        self._client = chroma_client or get_chroma_client()
+       
+
+        self._client = chroma_client or chromadb.HttpClient(
+            host=os.getenv("CHROMA_HOST", "localhost"),
+            port=int(os.getenv("CHROMA_PORT", "8001")),
+            settings=chromadb.config.Settings(anonymized_telemetry=False),
+        )
         self._embedding_function = embedding_function or _build_jina_embedding_function()
         self._batch_size = max(1, batch_size)
 

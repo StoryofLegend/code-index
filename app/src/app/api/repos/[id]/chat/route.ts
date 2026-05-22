@@ -4,12 +4,18 @@ import config from '@payload-config'
 import {
   chatPostBodySchema,
   lastNonEmptyUserMessage,
+  validateStaticAnalysisRequest,
   type ChatPostBody,
 } from '@/lib/server/chat-request'
+
+
 import {
   getChatSessionIfUserHasAccess,
   getOrCreateChatSession,
 } from '@/lib/server/chat-session'
+
+import { callMcpStaticAnalysis } from '@/lib/server/mcp-static-analysis'
+
 import { getRepositoryIfUserHasAccess } from '@/lib/server/repo-user-access'
 import { getAuthSession } from '@/lib/server/auth-session'
 import {
@@ -30,6 +36,7 @@ type ChatPostContext = {
   repoNumericId: number
   messages: ChatPostBody['messages']
   sessionId?: string | number
+  staticAnalysis?: ChatPostBody['staticAnalysis']
 }
 
 function normalizeStoredChatMessages(raw: ChatSession['messages'] | null | undefined): ChatMessageRow[] {
@@ -85,6 +92,7 @@ async function resolveChatPostRequest(
     repoNumericId,
     messages: parsed.data.messages,
     sessionId: parsed.data.sessionId,
+    staticAnalysis: parsed.data.staticAnalysis,
   }
 }
 
@@ -237,6 +245,45 @@ export async function POST(
   const resolved = await resolveChatPostRequest(request, params)
   if (resolved instanceof Response) {
     return resolved
+  }
+
+  // Static Analysis  
+  if (resolved.staticAnalysis) {
+    const validation = validateStaticAnalysisRequest(resolved.staticAnalysis)
+    if (!validation.valid) {
+      return Response.json({ error: validation.error }, { status: 422 })
+    }
+
+    const payload = await getPayload({ config })
+    const repoOrError = await requireReadyRepository(payload, {
+      repoIdParam: resolved.repoIdParam,
+      userId: resolved.userId,
+    })
+    if (repoOrError instanceof Response) return repoOrError
+  
+    try {
+      const mcpResult = await callMcpStaticAnalysis({
+        repoId: resolved.repoNumericId,
+        target: resolved.staticAnalysis.target,
+        filePath: resolved.staticAnalysis.filePath,
+      })
+      if (mcpResult.error) {
+        const statusMap: Record<string, number> = {
+          repository_not_indexed: 404,
+          file_path_required_for_file_target: 422,
+          invalid_target: 422,
+          pipeline_error: 502,
+          enrichment_error: 502,
+        }
+        return Response.json({ error: mcpResult.error }, { status: statusMap[mcpResult.error] ?? 500 })
+      }
+      return Response.json(mcpResult, { status: 200 })
+    } catch (_err) {
+      return Response.json({ error: 'internal_error' }, { status: 500 })
+    }  
+  
+  
+  
   }
 
   const payload = await getPayload({ config })
