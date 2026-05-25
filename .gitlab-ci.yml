@@ -6,6 +6,7 @@ workflow:
 stages:
   - build
   - verify
+  - test
 
 default:
   image: node:22-bookworm-slim
@@ -19,19 +20,52 @@ default:
         - app/pnpm-lock.yaml
     paths:
       - .pnpm-store/
+      - .cache/ms-playwright/
 
 variables:
   PNPM_STORE_DIR: "$CI_PROJECT_DIR/.pnpm-store"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PLAYWRIGHT_BROWSERS_PATH: "$CI_PROJECT_DIR/.cache/ms-playwright"
+  NEXT_TELEMETRY_DISABLED: "1"
+  DATABASE_URL: "file:./code-index-ci.db"
+  PAYLOAD_SECRET: "ci-payload-secret"
+  WEBHOOK_SECRET: "ci-webhook-secret"
+  RAG_SERVICE_URL: ""
+
+.node_app_job:
+  image: node:22-bookworm-slim
+
+.python_rag_job:
+  image: python:3.12-slim
+  before_script:
+    - python -m pip install --upgrade pip
+    - python -m pip install -r rag/requirements.txt
+  cache:
+    key:
+      files:
+        - rag/requirements.txt
+    paths:
+      - .cache/pip/
 
 build_app:
+  extends: .node_app_job
   stage: build
   script:
     - cd app
     - pnpm install --frozen-lockfile
+    - pnpm run build
   artifacts:
     paths:
       - app/node_modules/
     expire_in: 1h
+
+build_rag:
+  extends: .python_rag_job
+  stage: build
+  script:
+    - cd rag
+    - python -m compileall -q src app main.py
+    - python -c "import main"
 
 lint_app:
   stage: verify
