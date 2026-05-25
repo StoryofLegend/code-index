@@ -52,7 +52,7 @@ class RepositoryIndexingPipeline:
         self._summary_context_builder = summary_context_builder or RepositorySummaryContextBuilder()
         self._summary_generator = summary_generator or LlamaIndexGroqSummaryGenerator()
         self._chunking_service = chunking_service or RepositoryChunkingService()
-        self._embedding_service = embedding_service or ChromaEmbeddingService()
+        self._embedding_service = embedding_service
         self._limits = limits or IndexingLimits.from_env()
 
     def run(self, job: IndexingJob) -> None:
@@ -173,10 +173,11 @@ class RepositoryIndexingPipeline:
                 last_reported_pct = pct
 
         try:
+            embedding_service = self._embedding_service or ChromaEmbeddingService()
             chunk_count = self._run_with_deadline(
                 deadline,
                 'embedding',
-                lambda: self._embedding_service.embed_and_store(
+                lambda: embedding_service.embed_and_store(
                     repo_id=job.repo_id,
                     chunks=chunks,
                     progress_callback=_on_progress,

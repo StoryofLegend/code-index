@@ -169,6 +169,8 @@ class RepositoryIndexingPipelineTests(unittest.TestCase):
             webhook_client=webhook_client,
             summary_context_builder=StaticSummaryContextBuilder(),
             summary_generator=summary_generator,
+            chunking_service=SuccessfulChunkingService(),
+            embedding_service=SuccessfulEmbeddingService(),
         )
 
         pipeline.run(self._build_job())

@@ -4,6 +4,9 @@
 /rag/tests/.tmp/
 /rag/.tmp/
 /rag/.venv/
+/rag/.coverage
+/rag/coverage.xml
+/rag/htmlcov/
 /rag/.env
 /.nodejs-binrag/.env
 /rag/chroma_db/

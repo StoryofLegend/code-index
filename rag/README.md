@@ -34,12 +34,12 @@ Il servizio espone `POST /index`, che accetta il payload definito in [docs/api-c
 
 La pipeline applica limiti configurabili per evitare che una repository consumi risorse eccessive o lasci dati parziali nel vector database. I limiti si configurano nel file `.env` del servizio RAG.
 
-| Variabile | Default | Comportamento |
-| --- | ---: | --- |
-| `RAG_INDEX_MAX_REPOSITORY_BYTES` | `536870912` | Dimensione massima della directory clonata, inclusi file non indicizzabili. |
-| `RAG_INDEX_MAX_INDEXABLE_FILES` | `5000` | Numero massimo di file candidati all'indicizzazione dopo i filtri su estensioni e cartelle. |
-| `RAG_INDEX_MAX_INDEXABLE_BYTES` | `104857600` | Dimensione massima complessiva dei file indicizzabili. |
-| `RAG_INDEX_TIMEOUT_SECONDS` | `1800` | Durata massima del job di indicizzazione. |
+| Variabile                        |     Default | Comportamento                                                                               |
+| -------------------------------- | ----------: | ------------------------------------------------------------------------------------------- |
+| `RAG_INDEX_MAX_REPOSITORY_BYTES` | `536870912` | Dimensione massima della directory clonata, inclusi file non indicizzabili.                 |
+| `RAG_INDEX_MAX_INDEXABLE_FILES`  |      `5000` | Numero massimo di file candidati all'indicizzazione dopo i filtri su estensioni e cartelle. |
+| `RAG_INDEX_MAX_INDEXABLE_BYTES`  | `104857600` | Dimensione massima complessiva dei file indicizzabili.                                      |
+| `RAG_INDEX_TIMEOUT_SECONDS`      |      `1800` | Durata massima del job di indicizzazione.                                                   |
 
 Quando un limite viene superato, il job passa a stato `error` tramite webhook e l'utente vede un messaggio controllato, ad esempio `Repository troppo grande per essere indicizzata.`. I dettagli tecnici del blocco vengono scritti nei log con `job_id`, `repo_id`, limite e valore misurato.
 
@@ -50,8 +50,19 @@ Gli embedding vengono scritti in una collection temporanea ChromaDB e promossi a
 ## Test
 
 ```bash
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+python -m pip install -r requirements.txt -r requirements-dev.txt
+pytest --cov
 ```
+
+`pytest --cov` genera:
+
+- `htmlcov/index.html` per consultare il report HTML in locale o dagli artefatti GitLab.
+- `coverage.xml` in formato Cobertura per la pipeline GitLab.
+
+La soglia minima e pari all'80%. La configurazione si trova in `.coveragerc`
+e `pytest.ini`; sono esclusi dal gate i moduli adapter verso servizi esterni
+o aree non deterministiche non coperte dalla suite standard, come LLM runtime,
+static analysis MCP e job runner.
 
 La suite include anche test di integrazione deterministici per la pipeline di
 indicizzazione backend. Questi test costruiscono una repository Git locale,
