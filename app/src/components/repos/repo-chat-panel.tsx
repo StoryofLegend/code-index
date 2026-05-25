@@ -8,6 +8,14 @@ import { Button } from '@/components/ui/button'
 import MarkdownMessage from './markdown-message'
 
 import StaticAnalysisPanel from '@/components/repos/static-analysis-panel'
+import type { StaticAnalysisEnrichedResult } from '@/types/static-analysis'
+
+type StaticAnalysisState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'error'; code: string }
+  | { status: 'done'; result: StaticAnalysisEnrichedResult }
+
 
 type RepoChatPanelProps = {
   repoId: string
@@ -26,6 +34,7 @@ export default function RepoChatPanel({
   forceDisabledMessage,
 }: RepoChatPanelProps) {
   const [sessionId, setSessionId] = useState<string | undefined>(undefined)
+  const [analysisState, setAnalysisState] = useState<StaticAnalysisState>({ status: 'idle' })
 
   const chatBody = useMemo(() => (sessionId ? { sessionId } : {}), [sessionId])
 
@@ -41,7 +50,8 @@ export default function RepoChatPanel({
   })
 
   const streaming = status === 'submitted' || status === 'streaming'
-  const sendBlocked = forceDisabled || !isAuthenticated || streaming
+  const analysisLoading = analysisState.status === 'loading'
+  const sendBlocked = forceDisabled || !isAuthenticated || streaming || analysisLoading
   const trimmed = input.trim()
   const submitDisabled = sendBlocked || trimmed.length === 0
 
@@ -54,6 +64,51 @@ export default function RepoChatPanel({
     [handleSubmit, submitDisabled],
   )
 
+  // Criterio 1, 2, 3 — invia richiesta al backend
+  const handleAnalysisRequest = useCallback(
+    async (target: 'repo' | 'file', filePath?: string) => {
+      // Criterio 7 — validazione lato frontend
+      if (target === 'file' && !filePath) {
+        setAnalysisState({ status: 'error', code: 'file_path_required' })
+        return
+      }
+
+      // Criterio 5 — prevenzione invii duplicati
+      if (analysisState.status === 'loading') return
+
+      // Criterio 4 — stato di caricamento
+      setAnalysisState({ status: 'loading' })
+
+      try {
+        const body: Record<string, unknown> = {
+          messages: [{ role: 'user', content: '' }],
+          staticAnalysis: { target, ...(filePath ? { filePath } : {}) },
+        }
+
+        const res = await fetch(`/api/repos/${repoId}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        })
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          setAnalysisState({ status: 'error', code: data.error ?? 'unknown_error' })
+          return
+        }
+
+        // Criterio 6 — visualizza il risultato
+        const result: StaticAnalysisEnrichedResult = await res.json()
+        setAnalysisState({ status: 'done', result })
+      } catch {
+        setAnalysisState({ status: 'error', code: 'network_error' })
+      }
+    },
+    [repoId, analysisState.status],
+  )
+
+  
   if (!isAuthenticated) {
     return (
       <p className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
