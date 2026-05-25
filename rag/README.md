@@ -12,6 +12,8 @@ pip install -r requirements.txt
 
 ## Avvio locale
 
+Richiede ChromaDB in esecuzione su `localhost:8001` (vedi [README principale](../README.md#avvio-locale-stack-completo)).
+
 ```bash
 python -m uvicorn main:app --reload --env-file .env
 ```
