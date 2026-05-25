@@ -4,12 +4,12 @@ Questo documento descrive la strategia di testing, la struttura delle cartelle e
 
 ## Panoramica
 
-| Livello     | Strumento             | Posizione                         | Quando usarlo                                               |
-| ----------- | --------------------- | --------------------------------- | ----------------------------------------------------------- |
-| Unit        | Vitest                | `tests/unit/`, `src/**/*.test.ts` | Funzioni pure, moduli isolati, dipendenze in mock           |
-| Integration | Vitest                | `tests/int/`                      | Istanza reale di Payload, query al database                 |
-| E2E         | Playwright            | `tests/e2e/`                      | Automazione browser, smoke test di regressione              |
-| BDD         | Cucumber + Playwright | `tests/bdd/`                      | Scenari di accettazione scritti in Gherkin                  |
+| Livello     | Strumento             | Posizione                         | Quando usarlo                                     |
+| ----------- | --------------------- | --------------------------------- | ------------------------------------------------- |
+| Unit        | Vitest                | `tests/unit/`, `src/**/*.test.ts` | Funzioni pure, moduli isolati, dipendenze in mock |
+| Integration | Vitest                | `tests/int/`                      | Istanza reale di Payload, query al database       |
+| E2E         | Playwright            | `tests/e2e/`                      | Automazione browser, smoke test di regressione    |
+| BDD         | Cucumber + Playwright | `tests/bdd/`                      | Scenari di accettazione scritti in Gherkin        |
 
 ```
 app/tests/
@@ -27,14 +27,15 @@ app/tests/
 
 Tutti i comandi vanno eseguiti dalla cartella `app/` con `pnpm`.
 
-| Comando          | Cosa esegue                                                      |
-| ---------------- | ---------------------------------------------------------------- |
-| `pnpm test`      | unit → integrazione → e2e (BDD escluso)                          |
-| `pnpm test:unit` | Vitest, solo progetto `unit`                                     |
-| `pnpm test:int`  | Vitest, solo progetto `int`                                      |
-| `pnpm test:e2e`  | Playwright (`tests/e2e/`)                                        |
-| `pnpm test:bdd`  | Avvia il dev server → esegue Cucumber (`tests/bdd/`)             |
-| `pnpm cucumber`  | Esegue Cucumber direttamente (il server deve già essere attivo)  |
+| Comando              | Cosa esegue                                                     |
+| -------------------- | --------------------------------------------------------------- |
+| `pnpm test`          | unit → integrazione → e2e (BDD escluso)                         |
+| `pnpm test:unit`     | Vitest, solo progetto `unit`                                    |
+| `pnpm test:int`      | Vitest, solo progetto `int`                                     |
+| `pnpm test:coverage` | Vitest `unit` + `int` con report HTML e Cobertura               |
+| `pnpm test:e2e`      | Playwright (`tests/e2e/`)                                       |
+| `pnpm test:bdd`      | Avvia il dev server → esegue Cucumber (`tests/bdd/`)            |
+| `pnpm cucumber`      | Esegue Cucumber direttamente (il server deve già essere attivo) |
 
 ## Vitest — unit & integrazione
 
@@ -49,6 +50,25 @@ La configurazione si trova in [`app/vitest.config.mts`](../app/vitest.config.mts
 
 Per eseguire un singolo progetto: `pnpm vitest run --project unit`.
 
+### Coverage frontend
+
+Il comando:
+
+```bash
+cd app
+pnpm test:coverage
+```
+
+genera:
+
+- `coverage/index.html` — report HTML consultabile in locale o come artefatto GitLab.
+- `coverage/cobertura-coverage.xml` — report Cobertura letto dalla pipeline GitLab.
+
+La soglia minima e pari all'80% per linee, branch, funzioni e statement.
+Il gate misura la logica deterministica dell'applicazione ed esclude file
+generati, dichiarativi o puramente presentazionali come tipi Payload e
+componenti UI.
+
 ### Test unitari e mocking
 
 I test unitari si trovano in `tests/unit/`. Convenzioni:
@@ -61,22 +81,22 @@ I test unitari si trovano in `tests/unit/`. Convenzioni:
 Esempio — mock di un'importazione di modulo:
 
 ```ts
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock('@/utils/slugify', () => ({
+vi.mock("@/utils/slugify", () => ({
   slugify: vi.fn((text: string) => `mocked-${text}`),
-}))
+}));
 
-import { slugify } from '@/utils/slugify'
+import { slugify } from "@/utils/slugify";
 
-describe('componente che usa slugify (in mock)', () => {
-  beforeEach(() => vi.clearAllMocks())
+describe("componente che usa slugify (in mock)", () => {
+  beforeEach(() => vi.clearAllMocks());
 
-  it('delega la creazione dello slug a slugify', () => {
-    slugify('My Post')
-    expect(slugify).toHaveBeenCalledWith('My Post')
-  })
-})
+  it("delega la creazione dello slug a slugify", () => {
+    slugify("My Post");
+    expect(slugify).toHaveBeenCalledWith("My Post");
+  });
+});
 ```
 
 Esempi funzionanti: [`tests/unit/utils/slugify.test.ts`](../app/tests/unit/utils/slugify.test.ts) e [`tests/unit/api/slugCollection.test.ts`](../app/tests/unit/api/slugCollection.test.ts).
@@ -149,3 +169,16 @@ pnpm cucumber
 
 - `pnpm exec playwright install` — installa Chromium (condiviso con `test:e2e`).
 - La variabile d'ambiente `BASE_URL` sovrascrive `http://localhost:3000` per il world BDD (utile in CI quando si punta a un server di staging).
+
+## Coverage backend RAG
+
+Dal servizio `rag/`:
+
+```bash
+python -m pip install -r requirements.txt -r requirements-dev.txt
+pytest --cov
+```
+
+Il comando genera `htmlcov/index.html` e `coverage.xml` in formato Cobertura.
+La soglia minima e pari all'80%; `.coveragerc` esclude adapter verso servizi
+esterni e moduli non deterministici non coperti dalla suite standard.

@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import logging
+import os
+from typing import Literal
 
+import chromadb
+from chromadb.config import Settings
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
-from typing import Literal
 
 from codeindex_rag.static_analysis.pipeline import StaticAnalysisPipeline, RepositoryNotIndexedError
 from codeindex_rag.static_analysis.enrichment import GroqFindingsEnricher
-from chromadb.errors import InvalidCollectionException
-import os
-import chromadb
-from chromadb.config import Settings
+
+try:
+    from chromadb.errors import InvalidCollectionException
+except ImportError:  # ChromaDB >= 1.x renamed this exception.
+    from chromadb.errors import NotFoundError as InvalidCollectionException
+
 
 def get_chroma_client():
     return chromadb.HttpClient(
@@ -19,6 +24,7 @@ def get_chroma_client():
         port=int(os.getenv("CHROMA_PORT", "8001")),
         settings=Settings(anonymized_telemetry=False),
     )
+
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/mcp", tags=["mcp"])
@@ -80,7 +86,7 @@ def run_static_analysis_tool(payload: RunStaticAnalysisInput) -> RunStaticAnalys
     except InvalidCollectionException:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="repository_not_indexed"
+            detail="repository_not_indexed",
         )
 
     except RepositoryNotIndexedError:
@@ -133,6 +139,7 @@ def run_static_analysis_tool(payload: RunStaticAnalysisInput) -> RunStaticAnalys
         analyzed_lines=result.analyzed_lines,
     )
 
+
 @router.get("/repos/{repo_id}/files", status_code=status.HTTP_200_OK)
 def list_repo_files(repo_id: str) -> dict:
     try:
@@ -142,9 +149,5 @@ def list_repo_files(repo_id: str) -> dict:
         raise HTTPException(status_code=404, detail="repository_not_indexed")
 
     results = collection.get(include=["metadatas"])
-    file_paths = sorted({
-        m["file_path"]
-        for m in results["metadatas"]
-        if m.get("file_path")
-    })
+    file_paths = sorted({m["file_path"] for m in results["metadatas"] if m.get("file_path")})
     return {"files": file_paths}
