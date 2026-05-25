@@ -2,6 +2,7 @@ import type { Message } from 'ai'
 import type { Payload } from 'payload'
 
 import type { Repository } from '@/payload-types'
+import { getChatSessionIfUserHasAccess } from '@/lib/server/chat-session'
 
 type PersistedChatMessage = { role: 'user' | 'assistant'; content: string }
 
@@ -63,7 +64,22 @@ export async function loadInitialChatMessagesForRepoDetailPage(
   params: { userId: number; repoId: number },
 ): Promise<Message[]> {
   const { userId, repoId } = params
+    
+  // Scenario: chat specifica via query param
+  if (chatId) {
+    const session = await getChatSessionIfUserHasAccess(payload, {
+      sessionId: chatId,
+      userId,
+      repoId,
+    })
+    if (!session) return { messages: [], sessionId: undefined }
+    return {
+      messages: mapPersistedChatMessagesToInitialMessages(repoId, session.messages),
+      sessionId: String(session.id),
+    }
+  }
 
+  // Fallback: prima sessione disponibile (MVP)
   const sessions = await payload.find({
     collection: 'chat-sessions',
     where: {
@@ -76,8 +92,11 @@ export async function loadInitialChatMessagesForRepoDetailPage(
 
   const doc = sessions.docs[0]
   if (!doc?.messages) {
-    return []
+    return { messages: [], sessionId: undefined }
   }
 
-  return mapPersistedChatMessagesToInitialMessages(repoId, doc.messages)
+  return {
+    messages: mapPersistedChatMessagesToInitialMessages(repoId, doc.messages),
+    sessionId: String(doc.id),
+  }
 }
