@@ -72,7 +72,7 @@ class LlamaIndexGroqSummaryGenerator:
         model: str | None = None,
         fallback_model: str | None = None,
     ) -> None:
-        self._api_key = api_key or os.getenv('GROQ_API_KEY')
+        self._api_key = api_key if api_key is not None else os.getenv('GROQ_API_KEY')
         self._model = model or os.getenv('RAG_SUMMARY_MODEL', DEFAULT_SUMMARY_MODEL)
         self._fallback_model = fallback_model
         if self._fallback_model is None:
