@@ -16,6 +16,7 @@ type RepoChatPanelProps = {
   /** Blocca invio e input (repo non ready o errore indicizzazione). */
   forceDisabled?: boolean
   forceDisabledMessage?: string
+  initialSessionId?: string
 }
 
 export default function RepoChatPanel({
@@ -24,8 +25,9 @@ export default function RepoChatPanel({
   initialMessages = [],
   forceDisabled = false,
   forceDisabledMessage,
+  initialSessionId,
 }: RepoChatPanelProps) {
-  const [sessionId, setSessionId] = useState<string | undefined>(undefined)
+  const [sessionId, setSessionId] = useState<string | undefined>(initialSessionId)
 
   const chatBody = useMemo(() => (sessionId ? { sessionId } : {}), [sessionId])
 

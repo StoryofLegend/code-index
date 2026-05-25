@@ -13,11 +13,12 @@ import {
 
 type Props = {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ chat?: string }>
 }
 
-export default async function RepoDetailPage({ params }: Props) {
+export default async function RepoDetailPage({ params, searchParams }: Props) {
   const { id } = await params
-
+  const { chat: chatId } = await searchParams
   const [payload, auth] = await Promise.all([getPayload({ config }), getAuthSession()])
 
   const repo = await loadRepositoryForRepoDetailPage(payload, id)
@@ -29,11 +30,12 @@ export default async function RepoDetailPage({ params }: Props) {
 
   const userId = auth.isAuthenticated && auth.userId ? Number(auth.userId) : Number.NaN
 
-  const initialChatMessages = Number.isNaN(userId)
-    ? []
+  const { messages: initialChatMessages, sessionId: initialSessionId } = Number.isNaN(userId)
+    ? { messages: [], sessionId: undefined }
     : await loadInitialChatMessagesForRepoDetailPage(payload, {
         userId,
         repoId: repo.id,
+        chatId: chatId ?? null,
       })
 
   return (
@@ -52,6 +54,7 @@ export default async function RepoDetailPage({ params }: Props) {
         initialIndexingError={repo.errorMessage ?? null}
         isAuthenticated={auth.isAuthenticated}
         initialChatMessages={initialChatMessages}
+        initialSessionId={initialSessionId}
       />
     </div>
   )
