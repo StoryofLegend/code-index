@@ -86,5 +86,88 @@ lint_rag:
   script:
     - python -m pip install prospector bandit
     - cd rag
-    - python -m prospector src app main.py tests
+    - python -m prospector --no-autodetect src
+    - python -m prospector --no-autodetect app
+    - python -m prospector --no-autodetect main.py
+    - python -m prospector --no-autodetect tests
     - python -m bandit -r src app main.py
+
+test_unit:
+  extends: .node_app_job
+  stage: test
+  needs:
+    - job: build_app
+      artifacts: true
+    - job: lint_app
+  script:
+    - cd app
+    - pnpm run test:unit
+
+test_unit_rag:
+  extends: .python_rag_job
+  stage: test
+  needs:
+    - job: build_rag
+    - job: lint_rag
+  script:
+    - cd rag
+    - >
+      python -m unittest
+      tests.test_chat_retrieval
+      tests.test_chunking
+      tests.test_embedding
+      tests.test_git_provider
+      tests.test_pipeline
+      tests.test_summary_context
+      tests.test_summary_generation
+      -v
+
+test_integration:
+  extends: .node_app_job
+  stage: test
+  needs:
+    - job: build_app
+      artifacts: true
+    - job: lint_app
+  script:
+    - cd app
+    - pnpm run test:int
+
+test_integration_rag:
+  extends: .python_rag_job
+  stage: test
+  needs:
+    - job: build_rag
+    - job: lint_rag
+  script:
+    - cd rag
+    - python -m unittest tests.test_chat_endpoint tests.test_index_endpoint -v
+
+test_e2e:
+  extends: .node_app_job
+  stage: test
+  needs:
+    - job: build_app
+      artifacts: true
+    - job: lint_app
+  script:
+    - cd app
+    - pnpm exec playwright install --with-deps chromium
+    - pnpm run test:e2e
+    - pnpm run test:bdd
+  artifacts:
+    when: always
+    paths:
+      - app/playwright-report/
+      - app/test-results/
+    expire_in: 1 week
+
+test_e2e_rag:
+  extends: .python_rag_job
+  stage: test
+  needs:
+    - job: build_rag
+    - job: lint_rag
+  script:
+    - cd rag
+    - python -m unittest tests.test_live_shellbeats_integration -v
