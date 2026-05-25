@@ -144,6 +144,73 @@ export default function RepoChatPanel({
             )}
           </li>
         ))}
+
+        {/* Criterio 4 — loading visibile in chat */}
+        {analysisState.status === 'loading' && (
+          <li className="mr-8 text-sm text-slate-500" aria-live="polite">
+            Analisi statica in corso…
+          </li>
+        )}
+
+        {/* Criterio 8 — errore analisi */}
+        {analysisState.status === 'error' && (
+          <li className="mr-8 text-sm">
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col gap-2">
+                <span>Errore durante l'analisi: {analysisState.code}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAnalysisState({ status: 'idle' })}
+                >
+                  Chiudi
+                </Button>
+              </AlertDescription>
+            </Alert>
+          </li>
+        )}
+
+        {/* Criterio 6 — risultato analisi in chat */}
+        {analysisState.status === 'done' && (
+          <li className="mr-8 text-sm">
+            <div className="rounded-md border border-slate-200 bg-white p-3">
+              <p className="mb-2 font-medium text-slate-900">{analysisState.result.summary}</p>
+              <p className="mb-3 text-xs text-slate-500">
+                {analysisState.result.analyzedFiles} file · {analysisState.result.analyzedLines} righe analizzate
+              </p>
+              {analysisState.result.findings.length > 0 && (
+                <ul className="space-y-3">
+                  {analysisState.result.findings.map((f, i) => (
+                    <li key={i} className="rounded-md border border-slate-100 bg-slate-50 p-2">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`text-xs font-semibold uppercase ${
+                          f.severity === 'critical' ? 'text-red-600' :
+                          f.severity === 'high' ? 'text-orange-500' :
+                          f.severity === 'medium' ? 'text-yellow-600' : 'text-slate-500'
+                        }`}>{f.severity}</span>
+                        <span className="text-xs text-slate-500">{f.filePath}:{f.line}</span>
+                      </div>
+                      <p className="text-xs text-slate-700 mb-1">{f.explanation}</p>
+                      <p className="text-xs text-slate-500 italic">{f.suggestedFix}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                onClick={() => setAnalysisState({ status: 'idle' })}
+              >
+                Chiudi report
+              </Button>
+            </div>
+          </li>
+        )}
+
+
         {streaming && (
           <li className="mr-8 text-sm text-slate-500" aria-live="polite">
             Generazione risposta in corso…
