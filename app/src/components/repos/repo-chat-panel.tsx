@@ -56,7 +56,7 @@ export default function RepoChatPanel({
   const submitDisabled = sendBlocked || trimmed.length === 0
 
   const onFormSubmit = useCallback(
-    (e: React.SubmitEvent<HTMLFormElement>) => {
+    (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault()
       if (submitDisabled) return
       void handleSubmit(e)
@@ -81,7 +81,7 @@ export default function RepoChatPanel({
 
       try {
         const body: Record<string, unknown> = {
-          messages: [{ role: 'user', content: '' }],
+          messages: [{ role: 'user', content: 'static-analysis' }],
           staticAnalysis: { target, ...(filePath ? { filePath } : {}) },
         }
 
@@ -157,7 +157,7 @@ export default function RepoChatPanel({
           <li className="mr-8 text-sm">
             <Alert variant="destructive">
               <AlertDescription className="flex flex-col gap-2">
-                <span>Errore durante l'analisi: {analysisState.code}</span>
+                <span>Errore durante analisi: {analysisState.code}</span>
                 <Button
                   type="button"
                   variant="outline"
@@ -238,9 +238,7 @@ export default function RepoChatPanel({
      <StaticAnalysisPanel
       repoId={repoId}
       disabled={sendBlocked}
-      onRequest={(target, filePath) => {
-        console.log('static analysis requested', { target, filePath })
-      }}
+      onRequest={handleAnalysisRequest}
       />
       
       <form onSubmit={onFormSubmit} className="flex flex-col gap-2">
