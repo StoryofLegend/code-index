@@ -61,9 +61,9 @@ export async function loadRepositoryForRepoDetailPage(
  */
 export async function loadInitialChatMessagesForRepoDetailPage(
   payload: Payload,
-  params: { userId: number; repoId: number },
-): Promise<Message[]> {
-  const { userId, repoId } = params
+  params: { userId: number; repoId: number; chatId: string | null },
+): Promise<{messages: Message[]; sessionId: string | undefined }> {
+  const { userId, repoId, chatId } = params
     
   // Scenario: chat specifica via query param
   if (chatId) {
