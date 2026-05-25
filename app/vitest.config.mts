@@ -54,6 +54,7 @@ export default defineConfig({
           // RAG_SERVICE_URL vuoto: evita chiamate reali al RAG service non ancora sviluppato.
           env: {
             DATABASE_URL: ':memory:',
+            PAYLOAD_SECRET: 'test-payload-secret',
             RAG_SERVICE_URL: '',
           },
         },
