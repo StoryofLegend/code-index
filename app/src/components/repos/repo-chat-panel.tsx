@@ -1,12 +1,12 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat, type Message } from '@ai-sdk/react'
+import { ArrowUp } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import MarkdownMessage from './markdown-message'
-
 import StaticAnalysisPanel from '@/components/repos/static-analysis-panel'
 import type { StaticAnalysisEnrichedResult } from '@/types/static-analysis'
 
@@ -15,7 +15,6 @@ type StaticAnalysisState =
   | { status: 'loading' }
   | { status: 'error'; code: string }
   | { status: 'done'; result: StaticAnalysisEnrichedResult }
-
 
 type RepoChatPanelProps = {
   repoId: string
@@ -36,8 +35,8 @@ export default function RepoChatPanel({
   initialSessionId,
 }: RepoChatPanelProps) {
   const [sessionId, setSessionId] = useState<string | undefined>(initialSessionId)
+  const bottomRef = useRef<HTMLDivElement>(null)
   const [analysisState, setAnalysisState] = useState<StaticAnalysisState>({ status: 'idle' })
-
 
   const chatBody = useMemo(() => (sessionId ? { sessionId } : {}), [sessionId])
 
@@ -58,6 +57,10 @@ export default function RepoChatPanel({
   const trimmed = input.trim()
   const submitDisabled = sendBlocked || trimmed.length === 0
 
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, streaming, analysisState])
+
   const onFormSubmit = useCallback(
     (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault()
@@ -67,19 +70,27 @@ export default function RepoChatPanel({
     [handleSubmit, submitDisabled],
   )
 
-  // Criterio 1, 2, 3 — invia richiesta al backend
+  const onInputKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        if (!submitDisabled) {
+          e.currentTarget.form?.requestSubmit()
+        }
+      }
+    },
+    [submitDisabled],
+  )
+
   const handleAnalysisRequest = useCallback(
     async (target: 'repo' | 'file', filePath?: string) => {
-      // Criterio 7 — validazione lato frontend
       if (target === 'file' && !filePath) {
         setAnalysisState({ status: 'error', code: 'file_path_required' })
         return
       }
 
-      // Criterio 5 — prevenzione invii duplicati
       if (analysisState.status === 'loading') return
 
-      // Criterio 4 — stato di caricamento
       setAnalysisState({ status: 'loading' })
 
       try {
@@ -101,7 +112,6 @@ export default function RepoChatPanel({
           return
         }
 
-        // Criterio 6 — visualizza il risultato
         const result: StaticAnalysisEnrichedResult = await res.json()
         setAnalysisState({ status: 'done', result })
       } catch {
@@ -111,7 +121,6 @@ export default function RepoChatPanel({
     [repoId, analysisState.status],
   )
 
-  
   if (!isAuthenticated) {
     return (
       <p className="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -130,7 +139,9 @@ export default function RepoChatPanel({
 
       <ul className="max-h-[min(420px,50vh)] space-y-3 overflow-y-auto rounded-md border border-slate-200 bg-white p-3">
         {messages.length === 0 && (
-          <li className="text-sm text-slate-500">Scrivi una domanda sul codice quando la repository è pronta.</li>
+          <li className="text-sm text-slate-500">
+            Scrivi una domanda sul codice quando la repository è pronta.
+          </li>
         )}
         {messages.map((m) => (
           <li
@@ -148,14 +159,12 @@ export default function RepoChatPanel({
           </li>
         ))}
 
-        {/* Criterio 4 — loading visibile in chat */}
         {analysisState.status === 'loading' && (
           <li className="mr-8 text-sm text-slate-500" aria-live="polite">
             Analisi statica in corso…
           </li>
         )}
 
-        {/* Criterio 8 — errore analisi */}
         {analysisState.status === 'error' && (
           <li className="mr-8 text-sm">
             <Alert variant="destructive">
@@ -174,27 +183,37 @@ export default function RepoChatPanel({
           </li>
         )}
 
-        {/* Criterio 6 — risultato analisi in chat */}
         {analysisState.status === 'done' && (
           <li className="mr-8 text-sm">
             <div className="rounded-md border border-slate-200 bg-white p-3">
               <p className="mb-2 font-medium text-slate-900">{analysisState.result.summary}</p>
               <p className="mb-3 text-xs text-slate-500">
-                {analysisState.result.analyzedFiles} file · {analysisState.result.analyzedLines} righe analizzate
+                {analysisState.result.analyzedFiles} file · {analysisState.result.analyzedLines} righe
+                analizzate
               </p>
               {analysisState.result.findings.length > 0 && (
                 <ul className="space-y-3">
                   {analysisState.result.findings.map((f, i) => (
                     <li key={i} className="rounded-md border border-slate-100 bg-slate-50 p-2">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className={`text-xs font-semibold uppercase ${
-                          f.severity === 'critical' ? 'text-red-600' :
-                          f.severity === 'high' ? 'text-orange-500' :
-                          f.severity === 'medium' ? 'text-yellow-600' : 'text-slate-500'
-                        }`}>{f.severity}</span>
-                        <span className="text-xs text-slate-500">{f.filePath}:{f.line}</span>
+                      <div className="mb-1 flex items-center gap-2">
+                        <span
+                          className={`text-xs font-semibold uppercase ${
+                            f.severity === 'critical'
+                              ? 'text-red-600'
+                              : f.severity === 'high'
+                                ? 'text-orange-500'
+                                : f.severity === 'medium'
+                                  ? 'text-yellow-600'
+                                  : 'text-slate-500'
+                          }`}
+                        >
+                          {f.severity}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {f.filePath}:{f.line}
+                        </span>
                       </div>
-                      <p className="text-xs text-slate-700 mb-1">{f.explanation}</p>
+                      <p className="mb-1 text-xs text-slate-700">{f.explanation}</p>
                       <p className="text-xs text-slate-500 italic">{f.suggestedFix}</p>
                     </li>
                   ))}
@@ -213,12 +232,12 @@ export default function RepoChatPanel({
           </li>
         )}
 
-
         {streaming && (
           <li className="mr-8 text-sm text-slate-500" aria-live="polite">
             Generazione risposta in corso…
           </li>
         )}
+        <div ref={bottomRef} aria-hidden="true" />
       </ul>
 
       {error && (
@@ -236,30 +255,35 @@ export default function RepoChatPanel({
           </AlertDescription>
         </Alert>
       )}
-     
 
-     <StaticAnalysisPanel
-      repoId={repoId}
-      disabled={sendBlocked}
-      onRequest={handleAnalysisRequest}
-      />
-      
-      <form onSubmit={onFormSubmit} className="flex flex-col gap-2">
+      <form onSubmit={onFormSubmit}>
         <label htmlFor={`chat-input-${repoId}`} className="sr-only">
           Messaggio
         </label>
-        <textarea
-          id={`chat-input-${repoId}`}
-          value={input}
-          onChange={handleInputChange}
-          disabled={sendBlocked}
-          rows={3}
-          placeholder="Scrivi una domanda sul codice…"
-          className="w-full resize-y rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
-        />
-        <div className="flex justify-end">
-          <Button type="submit" disabled={submitDisabled}>
-            Invia
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 shadow-sm focus-within:ring-2 focus-within:ring-slate-400">
+          <StaticAnalysisPanel
+            repoId={repoId}
+            disabled={sendBlocked}
+            onRequest={handleAnalysisRequest}
+          />
+          <input
+            id={`chat-input-${repoId}`}
+            type="text"
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={onInputKeyDown}
+            disabled={sendBlocked}
+            placeholder="Scrivi una domanda sul codice…"
+            className="min-w-0 flex-1 bg-transparent px-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:text-slate-500"
+          />
+          <Button
+            type="submit"
+            size="sm"
+            disabled={submitDisabled}
+            className="h-8 w-8 shrink-0 rounded-lg p-0"
+            aria-label="Invia messaggio"
+          >
+            <ArrowUp className="h-4 w-4" />
           </Button>
         </div>
       </form>
