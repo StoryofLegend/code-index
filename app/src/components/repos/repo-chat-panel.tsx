@@ -27,7 +27,7 @@ export default function RepoChatPanel({
   forceDisabledMessage,
   initialSessionId,
 }: RepoChatPanelProps) {
-  const [sessionId, setSessionId] = useState<string | undefined>(undefined)(initialSessionId)
+  const [sessionId, setSessionId] = useState<string | undefined>(initialSessionId)
 
   const chatBody = useMemo(() => (sessionId ? { sessionId } : {}), [sessionId])
 
