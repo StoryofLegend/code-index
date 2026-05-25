@@ -66,6 +66,39 @@ test.describe('Frontend', () => {
     await expect(page.getByRole('button', { name: 'Analizza' })).toBeHidden()
   })
 
+  test('shows Repos link in header for authenticated users', async ({ page }) => {
+    await authenticateFrontendUser(page)
+    await page.goto(baseURL)
+
+    const reposLink = page
+      .getByRole('navigation', { name: 'Navigazione principale' })
+      .getByRole('link', { name: 'Repos' })
+    await expect(reposLink).toBeVisible()
+  })
+
+  test('navigates to /repos when clicking Repos in header', async ({ page }) => {
+    await authenticateFrontendUser(page)
+    await page.goto(baseURL)
+
+    await page
+      .getByRole('navigation', { name: 'Navigazione principale' })
+      .getByRole('link', { name: 'Repos' })
+      .click()
+
+    await expect(page).toHaveURL(/\/repos\/?$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Le tue repository' })).toBeVisible()
+  })
+
+  test('marks Repos link as active on /repos page', async ({ page }) => {
+    await authenticateFrontendUser(page)
+    await page.goto(`${baseURL}/repos`)
+
+    const reposLink = page
+      .getByRole('navigation', { name: 'Navigazione principale' })
+      .getByRole('link', { name: 'Repos' })
+    await expect(reposLink).toHaveAttribute('aria-current', 'page')
+  })
+
   test('lets an authenticated user submit a public Git repository URL', async ({ page }) => {
     const userId = await authenticateFrontendUser(page)
     const repoId = await createRepositoryForUser(page, userId)
