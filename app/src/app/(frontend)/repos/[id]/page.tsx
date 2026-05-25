@@ -16,7 +16,7 @@ type Props = {
   searchParams: Promise<{ chat?: string }>
 }
 
-export default async function RepoDetailPage({ params }: Props) {
+export default async function RepoDetailPage({ params, searchParams }: Props) {
   const { id } = await params
   const { chat: chatId } = await searchParams
   const [payload, auth] = await Promise.all([getPayload({ config }), getAuthSession()])
