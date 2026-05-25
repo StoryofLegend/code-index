@@ -7,6 +7,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import MarkdownMessage from './markdown-message'
 
+import StaticAnalysisPanel from '@/components/repos/static-analysis-panel'
+
 type RepoChatPanelProps = {
   repoId: string
   isAuthenticated: boolean
@@ -109,7 +111,16 @@ export default function RepoChatPanel({
           </AlertDescription>
         </Alert>
       )}
+     
 
+     <StaticAnalysisPanel
+      repoId={repoId}
+      disabled={sendBlocked}
+      onRequest={(target, filePath) => {
+        console.log('static analysis requested', { target, filePath })
+      }}
+      />
+      
       <form onSubmit={onFormSubmit} className="flex flex-col gap-2">
         <label htmlFor={`chat-input-${repoId}`} className="sr-only">
           Messaggio

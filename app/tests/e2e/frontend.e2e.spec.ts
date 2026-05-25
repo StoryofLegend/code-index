@@ -30,11 +30,15 @@ async function authenticateFrontendUser(page: Page): Promise<number> {
   return userId as number
 }
 
-async function createRepositoryForUser(page: Page, userId: number): Promise<number> {
+async function createRepositoryForUser(
+  page: Page,
+  userId: number,
+): Promise<{ id: number; githubUrl: string }> {
   const suffix = Date.now()
+  const githubUrl = `https://github.com/microsoft/TypeScript-${suffix}`
   const createResponse = await page.context().request.post(`${baseURL}/api/repositories`, {
     data: {
-      githubUrl: `https://github.com/microsoft/TypeScript-${suffix}`,
+      githubUrl,
       owner: 'microsoft',
       name: 'TypeScript',
       status: 'pending',
@@ -46,7 +50,7 @@ async function createRepositoryForUser(page: Page, userId: number): Promise<numb
   expect(createResponse.ok()).toBe(true)
   const body = (await createResponse.json()) as { doc: { id: number } }
 
-  return body.doc.id
+  return { id: body.doc.id, githubUrl }
 }
 
 test.describe('Frontend', () => {
@@ -66,9 +70,42 @@ test.describe('Frontend', () => {
     await expect(page.getByRole('button', { name: 'Analizza' })).toBeHidden()
   })
 
+  test('shows Repos link in header for authenticated users', async ({ page }) => {
+    await authenticateFrontendUser(page)
+    await page.goto(baseURL)
+
+    const reposLink = page
+      .getByRole('navigation', { name: 'Navigazione principale' })
+      .getByRole('link', { name: 'Repos' })
+    await expect(reposLink).toBeVisible()
+  })
+
+  test('navigates to /repos when clicking Repos in header', async ({ page }) => {
+    await authenticateFrontendUser(page)
+    await page.goto(baseURL)
+
+    await page
+      .getByRole('navigation', { name: 'Navigazione principale' })
+      .getByRole('link', { name: 'Repos' })
+      .click()
+
+    await expect(page).toHaveURL(/\/repos\/?$/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Le tue repository' })).toBeVisible()
+  })
+
+  test('marks Repos link as active on /repos page', async ({ page }) => {
+    await authenticateFrontendUser(page)
+    await page.goto(`${baseURL}/repos`)
+
+    const reposLink = page
+      .getByRole('navigation', { name: 'Navigazione principale' })
+      .getByRole('link', { name: 'Repos' })
+    await expect(reposLink).toHaveAttribute('aria-current', 'page')
+  })
+
   test('lets an authenticated user submit a public Git repository URL', async ({ page }) => {
     const userId = await authenticateFrontendUser(page)
-    const repoId = await createRepositoryForUser(page, userId)
+    const { id: repoId, githubUrl } = await createRepositoryForUser(page, userId)
 
     await page.route('**/api/repos', async (route) => {
       if (route.request().method() !== 'POST') {
@@ -97,5 +134,22 @@ test.describe('Frontend', () => {
     await expect(page.getByText('Loading...')).toBeVisible()
     await expect(page).toHaveURL(/\/repos\/\d+/)
     await expect(page.getByRole('heading', { level: 1, name: 'TypeScript' })).toBeVisible()
+
+    const repoLink = page.getByRole('link', { name: githubUrl })
+    await expect(repoLink).toBeVisible()
+    await expect(repoLink).toHaveAttribute('href', githubUrl)
+  })
+
+  test('shows clickable repository URL on repo detail page', async ({ page }) => {
+    const userId = await authenticateFrontendUser(page)
+    const { id: repoId, githubUrl } = await createRepositoryForUser(page, userId)
+
+    await page.goto(`${baseURL}/repos/${repoId}`)
+
+    await expect(page.getByRole('heading', { level: 1, name: 'TypeScript' })).toBeVisible()
+    const repoLink = page.getByRole('link', { name: githubUrl })
+    await expect(repoLink).toBeVisible()
+    await expect(repoLink).toHaveAttribute('href', githubUrl)
+    await expect(repoLink).toHaveAttribute('target', '_blank')
   })
 })
