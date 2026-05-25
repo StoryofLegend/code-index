@@ -8,6 +8,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import MarkdownMessage from './markdown-message'
 import StaticAnalysisPanel from '@/components/repos/static-analysis-panel'
+import type { StaticAnalysisEnrichedResult } from '@/types/static-analysis'
+
+type StaticAnalysisState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'error'; code: string }
+  | { status: 'done'; result: StaticAnalysisEnrichedResult }
 
 type RepoChatPanelProps = {
   repoId: string
@@ -29,6 +36,7 @@ export default function RepoChatPanel({
 }: RepoChatPanelProps) {
   const [sessionId, setSessionId] = useState<string | undefined>(initialSessionId)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const [analysisState, setAnalysisState] = useState<StaticAnalysisState>({ status: 'idle' })
 
   const chatBody = useMemo(() => (sessionId ? { sessionId } : {}), [sessionId])
 
@@ -44,16 +52,17 @@ export default function RepoChatPanel({
   })
 
   const streaming = status === 'submitted' || status === 'streaming'
-  const sendBlocked = forceDisabled || !isAuthenticated || streaming
+  const analysisLoading = analysisState.status === 'loading'
+  const sendBlocked = forceDisabled || !isAuthenticated || streaming || analysisLoading
   const trimmed = input.trim()
   const submitDisabled = sendBlocked || trimmed.length === 0
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, streaming])
+  }, [messages, streaming, analysisState])
 
   const onFormSubmit = useCallback(
-    (e: React.SubmitEvent<HTMLFormElement>) => {
+    (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault()
       if (submitDisabled) return
       void handleSubmit(e)
@@ -71,6 +80,45 @@ export default function RepoChatPanel({
       }
     },
     [submitDisabled],
+  )
+
+  const handleAnalysisRequest = useCallback(
+    async (target: 'repo' | 'file', filePath?: string) => {
+      if (target === 'file' && !filePath) {
+        setAnalysisState({ status: 'error', code: 'file_path_required' })
+        return
+      }
+
+      if (analysisState.status === 'loading') return
+
+      setAnalysisState({ status: 'loading' })
+
+      try {
+        const body: Record<string, unknown> = {
+          messages: [{ role: 'user', content: 'static-analysis' }],
+          staticAnalysis: { target, ...(filePath ? { filePath } : {}) },
+        }
+
+        const res = await fetch(`/api/repos/${repoId}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(body),
+        })
+
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          setAnalysisState({ status: 'error', code: data.error ?? 'unknown_error' })
+          return
+        }
+
+        const result: StaticAnalysisEnrichedResult = await res.json()
+        setAnalysisState({ status: 'done', result })
+      } catch {
+        setAnalysisState({ status: 'error', code: 'network_error' })
+      }
+    },
+    [repoId, analysisState.status],
   )
 
   if (!isAuthenticated) {
@@ -110,6 +158,80 @@ export default function RepoChatPanel({
             )}
           </li>
         ))}
+
+        {analysisState.status === 'loading' && (
+          <li className="mr-8 text-sm text-slate-500" aria-live="polite">
+            Analisi statica in corso…
+          </li>
+        )}
+
+        {analysisState.status === 'error' && (
+          <li className="mr-8 text-sm">
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col gap-2">
+                <span>Errore durante analisi: {analysisState.code}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAnalysisState({ status: 'idle' })}
+                >
+                  Chiudi
+                </Button>
+              </AlertDescription>
+            </Alert>
+          </li>
+        )}
+
+        {analysisState.status === 'done' && (
+          <li className="mr-8 text-sm">
+            <div className="rounded-md border border-slate-200 bg-white p-3">
+              <p className="mb-2 font-medium text-slate-900">{analysisState.result.summary}</p>
+              <p className="mb-3 text-xs text-slate-500">
+                {analysisState.result.analyzedFiles} file · {analysisState.result.analyzedLines} righe
+                analizzate
+              </p>
+              {analysisState.result.findings.length > 0 && (
+                <ul className="space-y-3">
+                  {analysisState.result.findings.map((f, i) => (
+                    <li key={i} className="rounded-md border border-slate-100 bg-slate-50 p-2">
+                      <div className="mb-1 flex items-center gap-2">
+                        <span
+                          className={`text-xs font-semibold uppercase ${
+                            f.severity === 'critical'
+                              ? 'text-red-600'
+                              : f.severity === 'high'
+                                ? 'text-orange-500'
+                                : f.severity === 'medium'
+                                  ? 'text-yellow-600'
+                                  : 'text-slate-500'
+                          }`}
+                        >
+                          {f.severity}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {f.filePath}:{f.line}
+                        </span>
+                      </div>
+                      <p className="mb-1 text-xs text-slate-700">{f.explanation}</p>
+                      <p className="text-xs text-slate-500 italic">{f.suggestedFix}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                onClick={() => setAnalysisState({ status: 'idle' })}
+              >
+                Chiudi report
+              </Button>
+            </div>
+          </li>
+        )}
+
         {streaming && (
           <li className="mr-8 text-sm text-slate-500" aria-live="polite">
             Generazione risposta in corso…
@@ -142,9 +264,7 @@ export default function RepoChatPanel({
           <StaticAnalysisPanel
             repoId={repoId}
             disabled={sendBlocked}
-            onRequest={(target, filePath) => {
-              console.log('static analysis requested', { target, filePath })
-            }}
+            onRequest={handleAnalysisRequest}
           />
           <input
             id={`chat-input-${repoId}`}
