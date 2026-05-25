@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Button } from '@/components/ui/button'
+import { SiteHeaderNav } from '@/components/layout/site-header-nav'
 
 type SiteHeaderProps = {
   isAuthenticated: boolean
@@ -13,25 +13,7 @@ export function SiteHeader({ isAuthenticated }: SiteHeaderProps) {
           code-index
         </Link>
 
-        <nav className="flex items-center gap-2">
-          <Button variant="ghost" asChild>
-            <Link href="/">Home</Link>
-          </Button>
-          {isAuthenticated ? (
-            <>
-              <Button variant="ghost" asChild>
-                <Link href="/repos">Repository</Link>
-              </Button>
-              <form action="/api/auth/logout" method="post">
-                <Button type="submit">Logout</Button>
-              </form>
-            </>
-          ) : (
-            <Button asChild>
-              <Link href="/login">Authenticate</Link>
-            </Button>
-          )}
-        </nav>
+        <SiteHeaderNav isAuthenticated={isAuthenticated} />
       </div>
     </header>
   )
