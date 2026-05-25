@@ -36,8 +36,8 @@ class IndexingPipeline(Protocol):
         """Execute the indexing workflow for a single job."""
 
 
-class RepositoryIndexingPipeline:
-    def __init__(
+class RepositoryIndexingPipeline:  # pylint: disable=too-many-instance-attributes
+    def __init__(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         git_provider: GitProvider | None = None,
         webhook_client: IndexingWebhookClient | None = None,
@@ -55,7 +55,7 @@ class RepositoryIndexingPipeline:
         self._embedding_service = embedding_service
         self._limits = limits or IndexingLimits.from_env()
 
-    def run(self, job: IndexingJob) -> None:
+    def run(self, job: IndexingJob) -> None:  # pylint: disable=too-many-statements
         deadline = IndexingDeadline(self._limits.timeout_seconds)
         timeout_event = threading.Event()
         self._send_cloning_started(job)
@@ -234,9 +234,9 @@ class RepositoryIndexingPipeline:
         try:
             timeout_seconds = deadline.remaining_seconds(phase)
             succeeded, result = result_queue.get(timeout=timeout_seconds)
-        except Empty:
+        except Empty as exc:
             timeout_event.set()
-            raise deadline.timeout_error(phase)
+            raise deadline.timeout_error(phase) from exc
         except ControlledIndexingError:
             timeout_event.set()
             raise

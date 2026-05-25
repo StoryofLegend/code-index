@@ -34,7 +34,8 @@ class EmbeddingService(Protocol):
 
 
 class ProgressCallback(Protocol):
-    def __call__(self, progress_pct: int) -> None: ...
+    def __call__(self, progress_pct: int) -> None:
+        ...
 
 
 class ChromaEmbeddingService:
@@ -176,11 +177,13 @@ def _batched(items: tuple, size: int) -> Iterator[list]:
         yield lst[start : start + size]
 
 
-def _build_jina_embedding_function() -> chromadb.EmbeddingFunction:
+def _build_jina_embedding_function() -> chromadb.EmbeddingFunction:  # pylint: disable=import-outside-toplevel
     try:
+        # Optional dependency import is lazy so tests can inject fake embedding functions.
+        # pylint: disable-next=import-outside-toplevel
         from chromadb.utils.embedding_functions import (
             HuggingFaceEmbeddingFunction,
-        )
+        )  # pylint: disable=import-outside-toplevel
 
         return HuggingFaceEmbeddingFunction(model_name=JINA_MODEL_NAME)
     except Exception as exc:

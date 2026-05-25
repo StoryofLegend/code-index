@@ -24,7 +24,7 @@ class FakeRetriever:
         self.chunks = chunks if chunks is not None else [
             RetrievedChunk(
                 text='def authenticate(): pass',
-                source=ChatSource(filePath='src/auth.py', startLine=1, endLine=3),
+                source=ChatSource(file_path='src/auth.py', start_line=1, end_line=3),
             )
         ]
         self.error = error

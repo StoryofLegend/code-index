@@ -213,7 +213,7 @@ class RepositorySummaryContextBuilder:
         for relative_path in relative_files:
             parts = relative_path.parts[: DIRECTORY_TREE_MAX_DEPTH + 1]
             for depth, part in enumerate(parts):
-                is_leaf = depth == len(relative_path.parts) - 1 or depth == DIRECTORY_TREE_MAX_DEPTH
+                is_leaf = depth in (len(relative_path.parts) - 1, DIRECTORY_TREE_MAX_DEPTH)
                 prefix = '  ' * depth
                 rendered_value = f'{prefix}{part}/' if not is_leaf else f'{prefix}{part}'
                 rendered_path = Path(*parts[: depth + 1])
@@ -275,7 +275,7 @@ class RepositorySummaryContextBuilder:
                 return self._extract_package_json_dependencies(content)
             if filename == 'pyproject.toml':
                 return self._extract_pyproject_dependencies(content)
-            if filename == 'requirements.txt' or filename == 'requirements-dev.txt':
+            if filename in ('requirements.txt', 'requirements-dev.txt'):
                 return self._extract_requirements_dependencies(content)
             if filename == 'cargo.toml':
                 return self._extract_toml_table_keys(content, ('dependencies', 'dev-dependencies'))
@@ -287,7 +287,7 @@ class RepositorySummaryContextBuilder:
                 return self._extract_gemfile_dependencies(content)
             if filename == 'pom.xml':
                 return self._extract_pom_dependencies(content)
-            if filename == 'build.gradle' or filename == 'build.gradle.kts':
+            if filename in ('build.gradle', 'build.gradle.kts'):
                 return self._extract_gradle_dependencies(content)
         except Exception:
             return []
@@ -309,8 +309,8 @@ class RepositorySummaryContextBuilder:
                     entry_points.update(self._extract_package_json_entry_points(content))
                 elif filename == 'pyproject.toml':
                     entry_points.update(self._extract_pyproject_entry_points(content))
-            except Exception:
-                continue
+            except Exception as error:
+                _ = error
 
         return entry_points
 

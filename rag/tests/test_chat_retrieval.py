@@ -33,7 +33,7 @@ class ChromaCodeRetrieverTests(unittest.TestCase):
         chunks = retriever.retrieve('42', 'Come funziona auth?')
 
         self.assertEqual(len(chunks), 1)
-        self.assertEqual(chunks[0].source.filePath, 'src/auth.py')
+        self.assertEqual(chunks[0].source.file_path, 'src/auth.py')
         client.get_collection.assert_called_once()
         collection.query.assert_called_once_with(
             query_texts=['Come funziona auth?'],
@@ -53,7 +53,7 @@ class ChromaCodeRetrieverTests(unittest.TestCase):
         retriever = ChromaCodeRetriever(chroma_client=client, embedding_function=MagicMock(), top_k=5)
         chunks = retriever.retrieve('42', 'Dove sta X?')
 
-        self.assertEqual(chunks[0].source.filePath, 'legacy.py')
+        self.assertEqual(chunks[0].source.file_path, 'legacy.py')
         self.assertEqual(client.get_collection.call_count, 2)
         legacy.query.assert_called_once_with(
             query_texts=['Dove sta X?'],
@@ -79,7 +79,7 @@ class ChromaCodeRetrieverTests(unittest.TestCase):
         chunks = retriever.retrieve('42', 'Dove sta A?')
 
         self.assertEqual(len(chunks), 1)
-        self.assertEqual(chunks[0].source.filePath, 'src/a.py')
+        self.assertEqual(chunks[0].source.file_path, 'src/a.py')
 
 
 if __name__ == '__main__':

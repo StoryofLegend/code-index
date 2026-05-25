@@ -83,7 +83,8 @@ class GroqChatAnswerGenerator:
                 saw_timeout = saw_timeout or _looks_like_timeout(error)
                 logger.warning('Chat generation failed with model %s: %s', model_name, error)
 
-        assert last_error is not None
+        if last_error is None:
+            raise LLMServiceError('No LLM model is configured.')
         if saw_timeout:
             raise LLMTimeoutError(f'LLM timed out: {last_error}') from last_error
         raise LLMServiceError(f'Unable to generate chat answer: {last_error}') from last_error
@@ -105,7 +106,7 @@ def _build_chat_prompt(
     context = '\n\n'.join(
         [
             (
-                f"FILE: {chunk.source.filePath}"
+                f"FILE: {chunk.source.file_path}"
                 f"{_line_suffix(chunk)}\n"
                 f"{chunk.text}"
             )
@@ -134,8 +135,8 @@ DOMANDA:
 
 
 def _line_suffix(chunk: RetrievedChunk) -> str:
-    start = chunk.source.startLine
-    end = chunk.source.endLine
+    start = chunk.source.start_line
+    end = chunk.source.end_line
     if start is None and end is None:
         return ''
     if start is not None and end is not None:
