@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 
 import RepoLayout from '@/components/repos/repo-layout'
+import { RepositorySourceLink } from '@/components/repos/repository-source-link'
 import type { RepoSummaryData } from '@/components/repos/repo-summary'
 import { getAuthSession } from '@/lib/server/auth-session'
 import {
@@ -40,6 +41,7 @@ export default async function RepoDetailPage({ params }: Props) {
       <header className="space-y-1">
         <p className="text-sm text-slate-500">{repo.owner}</p>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">{repo.name}</h1>
+        <RepositorySourceLink githubUrl={repo.githubUrl} />
       </header>
 
       <RepoLayout
