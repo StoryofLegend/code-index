@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 
-import { chatPostBodySchema, lastNonEmptyUserMessage } from '@/lib/server/chat-request'
+import {
+  chatPostBodySchema,
+  lastNonEmptyUserMessage,
+  validateStaticAnalysisRequest,
+} from '@/lib/server/chat-request'
 
 describe('chatPostBodySchema', () => {
   it('accetta un messaggio utente valido', () => {
@@ -39,5 +43,35 @@ describe('chatPostBodySchema', () => {
     const result = lastNonEmptyUserMessage([{ role: 'user', content: '   ' }])
 
     expect(result).toBeNull()
+  })
+
+  it('ritorna null se non ci sono messaggi utente', () => {
+    const result = lastNonEmptyUserMessage([{ role: 'assistant', content: 'ok' }])
+
+    expect(result).toBeNull()
+  })
+})
+
+describe('validateStaticAnalysisRequest', () => {
+  it('accetta richieste assenti o target repository', () => {
+    expect(validateStaticAnalysisRequest(undefined)).toEqual({ valid: true })
+    expect(validateStaticAnalysisRequest({ target: 'repo' })).toEqual({ valid: true })
+  })
+
+  it('richiede filePath valorizzato per target file', () => {
+    expect(validateStaticAnalysisRequest({ target: 'file' })).toEqual({
+      valid: false,
+      error: 'filePath_required_for_file_target',
+    })
+    expect(validateStaticAnalysisRequest({ target: 'file', filePath: '   ' })).toEqual({
+      valid: false,
+      error: 'filePath_required_for_file_target',
+    })
+  })
+
+  it('accetta target file con path non vuoto', () => {
+    expect(validateStaticAnalysisRequest({ target: 'file', filePath: 'src/index.ts' })).toEqual({
+      valid: true,
+    })
   })
 })
