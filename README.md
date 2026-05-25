@@ -29,6 +29,29 @@ pip install -r requirements.txt
 uvicorn main:app --reload
 ```
 
+## Test coverage
+
+Frontend coverage:
+
+```bash
+cd app
+pnpm run test:coverage
+```
+
+The frontend command generates `app/coverage/index.html` and
+`app/coverage/cobertura-coverage.xml`.
+
+Backend coverage:
+
+```bash
+cd rag
+python -m pip install -r requirements.txt -r requirements-dev.txt
+pytest --cov
+```
+
+The backend command generates `rag/htmlcov/index.html` and `rag/coverage.xml`.
+Both stacks enforce an 80% minimum coverage gate in local runs and GitLab CI.
+
 ## Requirements
 
 - Python 3.11+

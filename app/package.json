@@ -19,6 +19,7 @@
     "cucumber": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" cucumber-js --config cucumber.config.mjs",
     "test": "pnpm run test:unit && pnpm run test:int && pnpm run test:e2e",
     "test:bdd": "start-server-and-test dev http://localhost:3000 cucumber",
+    "test:coverage": "cross-env NODE_OPTIONS=--no-deprecation vitest run --coverage --config ./vitest.config.mts",
     "test:e2e": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --project int --config ./vitest.config.mts",
     "test:unit": "cross-env NODE_OPTIONS=--no-deprecation vitest run --project unit --config ./vitest.config.mts"
@@ -56,6 +57,7 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "4.5.2",
+    "@vitest/coverage-v8": "4.0.18",
     "autoprefixer": "^10.4.27",
     "eslint": "^9.16.0",
     "eslint-config-next": "16.2.0",

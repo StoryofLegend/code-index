@@ -17,6 +17,7 @@ type RepoLayoutProps = {
   initialIndexingError?: string | null
   isAuthenticated: boolean
   initialChatMessages: Message[]
+  initialSessionId?: string
 }
 
 export default function RepoLayout({
@@ -27,6 +28,7 @@ export default function RepoLayout({
   initialIndexingError,
   isAuthenticated,
   initialChatMessages,
+  initialSessionId,
 }: RepoLayoutProps) {
   const [summary, setSummary] = useState<RepoSummaryData | null>(initialSummary)
   const [repoStatus, setRepoStatus] = useState<RepoStatus>(initialStatus)
@@ -82,6 +84,7 @@ export default function RepoLayout({
             repoId={repoId}
             isAuthenticated={isAuthenticated}
             initialMessages={initialChatMessages}
+            initialSessionId={initialSessionId}
           />
         ) : (
           <>
