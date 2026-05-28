@@ -115,7 +115,7 @@ def _chunks_from_query_result(result: dict[str, Any]) -> list[RetrievedChunk]:
         if source is None:
             continue
 
-        key = (source.filePath, source.startLine, source.endLine)
+        key = (source.file_path, source.start_line, source.end_line)
         if key in seen_sources:
             continue
         seen_sources.add(key)
@@ -133,9 +133,9 @@ def _source_from_metadata(metadata: dict[str, Any]) -> ChatSource | None:
         return None
 
     return ChatSource(
-        filePath=file_path.strip(),
-        startLine=_optional_int(metadata.get('start_line') or metadata.get('startLine')),
-        endLine=_optional_int(metadata.get('end_line') or metadata.get('endLine')),
+        file_path=file_path.strip(),
+        start_line=_optional_int(metadata.get('start_line') or metadata.get('startLine')),
+        end_line=_optional_int(metadata.get('end_line') or metadata.get('endLine')),
     )
 
 

@@ -114,14 +114,14 @@ Then(
 Then(
   'per ogni repository viene mostrato il relativo stato attuale',
   async function (this: PlaywrightWorld) {
-    await expect(this.page.getByText('Pronto per le domande')).toHaveCount(2)
+    await expect(this.page.getByText('Pronto', { exact: true })).toHaveCount(2)
   },
 )
 
 Then(
   "i repository pronti all'uso mostrano lo stato {string}",
   async function (this: PlaywrightWorld, statusLabel: string) {
-    await expect(this.page.getByText(statusLabel)).toHaveCount(2)
+    await expect(this.page.getByText(statusLabel, { exact: true })).toHaveCount(2)
   },
 )
 

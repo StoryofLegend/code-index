@@ -54,11 +54,11 @@ def run_static_analysis(payload: StaticAnalysisRequest) -> StaticAnalysisRespons
             target=payload.target,
             file_path=payload.file_path,
         )
-    except RepositoryNotIndexedError:
+    except RepositoryNotIndexedError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="repository_not_indexed",
-        )
+        ) from exc
 
     if not result.findings:
         return StaticAnalysisResponse(

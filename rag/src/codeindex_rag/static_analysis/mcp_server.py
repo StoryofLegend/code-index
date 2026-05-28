@@ -4,9 +4,9 @@ import asyncio
 import json
 import logging
 
-from mcp.server import Server
-from mcp.server.stdio import stdio_server
-from mcp import types
+from mcp.server import Server  # pylint: disable=import-error
+from mcp.server.stdio import stdio_server  # pylint: disable=import-error
+from mcp import types  # pylint: disable=import-error
 
 from codeindex_rag.static_analysis.pipeline import StaticAnalysisPipeline, RepositoryNotIndexedError
 from codeindex_rag.static_analysis.enrichment import GroqFindingsEnricher

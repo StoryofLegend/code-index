@@ -81,7 +81,7 @@ def _error(status_code: int, code: str, message: str) -> JSONResponse:
 def _stream_answer(answer: str, sources: list[ChatSource]) -> Iterable[str]:
     for chunk in _chunk_text(answer):
         yield _sse('token', chunk)
-    yield _sse('sources', [source.model_dump(exclude_none=True) for source in sources])
+    yield _sse('sources', [source.model_dump(by_alias=True, exclude_none=True) for source in sources])
 
 
 def _chunk_text(text: str, size: int = 80) -> Iterable[str]:

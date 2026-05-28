@@ -9,7 +9,7 @@ Feature: Lista dei repository
     When accedo alla dashboard dell'applicazione
     Then visualizzo una lista contenente "Progetto-Alpha" e "Progetto-Beta" con il loro stato attuale
     And per ogni repository viene mostrato il relativo stato attuale
-    And i repository pronti all'uso mostrano lo stato "Pronto per le domande"
+    And i repository pronti all'uso mostrano lo stato "Pronto"
 
   Scenario: Accesso rapido a un repository
     Given che visualizzo la lista dei repository indicizzati
