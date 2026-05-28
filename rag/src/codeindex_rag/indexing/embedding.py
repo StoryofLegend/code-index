@@ -7,7 +7,6 @@ from typing import Iterator, Protocol
 import chromadb
 from chromadb import Collection
 
-from codeindex_rag.chroma import get_chroma_client
 from codeindex_rag.indexing.chunking import RepositoryChunk
 import os
 import chromadb.config
