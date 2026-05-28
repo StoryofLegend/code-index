@@ -143,6 +143,46 @@ test_integration_rag:
     - cd rag
     - python -m unittest tests.test_chat_endpoint tests.test_index_endpoint -v
 
+test_coverage_app:
+  extends: .node_app_job
+  stage: test
+  needs:
+    - job: build_app
+      artifacts: true
+    - job: lint_app
+  script:
+    - cd app
+    - pnpm run test:coverage
+  artifacts:
+    when: always
+    paths:
+      - app/coverage/
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: app/coverage/cobertura-coverage.xml
+    expire_in: 1 week
+
+test_coverage_rag:
+  extends: .python_rag_job
+  stage: test
+  needs:
+    - job: build_rag
+    - job: lint_rag
+  script:
+    - python -m pip install -r rag/requirements-dev.txt
+    - cd rag
+    - pytest --cov
+  artifacts:
+    when: always
+    paths:
+      - rag/htmlcov/
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: rag/coverage.xml
+    expire_in: 1 week
+    
 test_e2e:
   extends: .node_app_job
   stage: test
