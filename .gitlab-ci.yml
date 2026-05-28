@@ -151,16 +151,32 @@ test_e2e:
       artifacts: true
     - job: lint_app
   script:
-    - apt-get update
-    - apt-get install -y --no-install-recommends procps
     - cd app
     - pnpm exec playwright install --with-deps chromium
     - pnpm run test:e2e
-    - pnpm run test:bdd
   artifacts:
     when: always
     paths:
       - app/playwright-report/
+      - app/test-results/
+    expire_in: 1 week
+
+test_bdd:
+  extends: .node_app_job
+  stage: test
+  needs:
+    - job: build_app
+      artifacts: true
+    - job: lint_app
+  script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends procps
+    - cd app
+    - pnpm exec playwright install --with-deps chromium
+    - pnpm run test:bdd
+  artifacts:
+    when: always
+    paths:
       - app/test-results/
     expire_in: 1 week
 
