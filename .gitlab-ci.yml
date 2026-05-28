@@ -151,6 +151,8 @@ test_e2e:
       artifacts: true
     - job: lint_app
   script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends procps
     - cd app
     - pnpm exec playwright install --with-deps chromium
     - pnpm run test:e2e
