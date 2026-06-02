@@ -83,23 +83,23 @@ def run_static_analysis_tool(payload: RunStaticAnalysisInput) -> RunStaticAnalys
             file_path=payload.file_path,
         )
 
-    except InvalidCollectionException:
+    except InvalidCollectionException as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="repository_not_indexed",
-        )
+        ) from exc
 
-    except RepositoryNotIndexedError:
+    except RepositoryNotIndexedError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="repository_not_indexed",
-        )
+        ) from exc
     except Exception as exc:
         logger.exception("Pipeline error: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="pipeline_error",
-        )
+        ) from exc
 
     if not result.findings:
         return RunStaticAnalysisOutput(
@@ -127,7 +127,7 @@ def run_static_analysis_tool(payload: RunStaticAnalysisInput) -> RunStaticAnalys
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="enrichment_error",
-        )
+        ) from exc
 
     critical = sum(1 for f in enriched if f.severity == "critical")
     high = sum(1 for f in enriched if f.severity == "high")
@@ -145,8 +145,8 @@ def list_repo_files(repo_id: str) -> dict:
     try:
         client = get_chroma_client()
         collection = client.get_collection(f"repo_{repo_id}")
-    except Exception:
-        raise HTTPException(status_code=404, detail="repository_not_indexed")
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail="repository_not_indexed") from exc
 
     results = collection.get(include=["metadatas"])
     file_paths = sorted({m["file_path"] for m in results["metadatas"] if m.get("file_path")})

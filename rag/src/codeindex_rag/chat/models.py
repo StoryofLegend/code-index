@@ -27,11 +27,11 @@ class ChatRequest(BaseModel):
 
 
 class ChatSource(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', populate_by_name=True)
 
-    filePath: str = Field(min_length=1)
-    startLine: int | None = None
-    endLine: int | None = None
+    file_path: str = Field(min_length=1, alias='filePath')
+    start_line: int | None = Field(default=None, alias='startLine')
+    end_line: int | None = Field(default=None, alias='endLine')
 
 
 class RetrievedChunk(BaseModel):

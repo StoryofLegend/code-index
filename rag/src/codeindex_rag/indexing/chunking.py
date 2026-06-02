@@ -407,7 +407,7 @@ class LlamaIndexCodeParserFactory:
         return parser
 
     def _load_tree_sitter_parser(self, language: str) -> object:
-        import tree_sitter_language_pack
+        import tree_sitter_language_pack  # pylint: disable=import-outside-toplevel
 
         return tree_sitter_language_pack.get_parser(language)
 
@@ -507,7 +507,7 @@ class RepositoryChunkingService:
             return self._markdown_parser_factory.create()
         return self._code_parser_factory.create(language)
 
-    def _build_repository_chunks(
+    def _build_repository_chunks(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         repo_id: str,
         relative_path: Path,
@@ -586,7 +586,9 @@ class RepositoryChunkingService:
 
     def _detect_tree_sitter_language(self, relative_path: Path) -> str | None:
         try:
-            from tree_sitter_language_pack import detect_language_from_path
+            from tree_sitter_language_pack import (  # pylint: disable=import-outside-toplevel
+                detect_language_from_path,
+            )
         except ImportError:
             return None
 

@@ -105,7 +105,8 @@ class GroqFindingsEnricher:
                     error,
                 )
 
-        assert last_error is not None
+        if last_error is None:
+            raise RuntimeError(f'Unable to enrich findings with Groq models {candidate_models}')
         raise RuntimeError(
             f'Unable to enrich findings with Groq models {candidate_models}: {last_error}'
         ) from last_error
