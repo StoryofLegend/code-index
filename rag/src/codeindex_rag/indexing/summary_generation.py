@@ -113,7 +113,8 @@ class LlamaIndexGroqSummaryGenerator:
                     error,
                 )
 
-        assert last_error is not None
+        if last_error is None:
+            raise RuntimeError('No Groq summary model is configured.')
         raise RuntimeError(
             f'Unable to generate repository summary with Groq models {candidate_models}: {last_error}'
         ) from last_error

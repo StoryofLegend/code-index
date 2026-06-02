@@ -51,6 +51,37 @@ async function createRepoForUser(
   return body.doc.id
 }
 
+async function mockChatResponse(world: PlaywrightWorld): Promise<void> {
+  await world.page.route('**/api/repos/*/chat', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue()
+      return
+    }
+
+    const answer = 'Risposta simulata dal server per il test BDD.'
+
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'x-vercel-ai-data-stream': 'v1',
+        'x-chat-session-id': 'bdd-chat-session',
+      },
+      body: [
+        `0:${JSON.stringify(answer)}`,
+        `d:${JSON.stringify({
+          finishReason: 'stop',
+          usage: {
+            promptTokens: 0,
+            completionTokens: Math.max(1, Math.ceil(answer.length / 4)),
+          },
+        })}`,
+        '',
+      ].join('\n'),
+    })
+  })
+}
+
 Given('che sono autenticato', async function (this: PlaywrightWorld) {
   const { userId, email } = await registerAndLogin(this)
   const w = this as PlaywrightWorld & { bddUserId?: number; bddEmail?: string }
@@ -81,6 +112,8 @@ Given('che sono sulla pagina della repository', async function (this: Playwright
 When(
   'invio nella chat la domanda {string}',
   async function (this: PlaywrightWorld, domanda: string) {
+    await mockChatResponse(this)
+
     const ta = this.page.getByPlaceholder('Scrivi una domanda sul codice…')
     await expect(ta).toBeVisible({ timeout: 15_000 })
     await ta.fill(domanda)
