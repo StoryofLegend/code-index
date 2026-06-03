@@ -165,6 +165,45 @@ L'uso di TF-IDF per PN/PS garantisce che i calcoli di necessità siano completam
 
 ---
 
+## 8. Esempio di Utilizzo
+
+Prerequisito: server RAG avviato su `http://localhost:8000`.
+
+```bash
+cat > /tmp/eval_test.json <<'EOF'
+{
+  "question": "Come funziona il metodo authenticate?",
+  "answer": "Il metodo authenticate verifica le credenziali dell'utente tramite il servizio di autenticazione.",
+  "chunks": [
+    {
+      "text": "def authenticate(self, user_id): pass",
+      "file_path": "src/auth.py",
+      "score": 0.91
+    }
+  ],
+  "run_necessity": true
+}
+EOF
+
+curl -s -X POST http://localhost:8000/evaluate \
+  -H "Content-Type: application/json" \
+  -d @/tmp/eval_test.json \
+  | python3 -m json.tool
+```
+
+Risultato ottenuto (2026-06-03):
+
+```
+context_adherence.score  : 0.10  — allucinazione rilevata (il corpo è solo `pass`)
+answer_relevancy.score   : 0.20
+similarity.score         : 0.90  — file corretto recuperato
+feature_analysis.top_features       : ["authenticate"]
+necessity.probability_of_necessity  : 1.00
+necessity.performance_shift         : 0.08
+```
+
+---
+
 ## Riferimenti
 
 - [RAGXplain - Spiegabilità nei sistemi RAG](https://arxiv.org/abs/2412.16073)
