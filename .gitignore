@@ -9,6 +9,7 @@
 /rag/htmlcov/
 /rag/.env
 /.nodejs-binrag/.env
+/chroma_db/
 /rag/chroma_db/
 rag/.env
 .pnpm-store

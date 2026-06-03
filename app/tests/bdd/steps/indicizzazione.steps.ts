@@ -169,10 +169,13 @@ Then(
 Then(
   'lo stato della repository risulta "errore" con un messaggio esplicativo',
   async function (this: PlaywrightWorld) {
-    await expect(this.page.getByRole('alert')).toBeVisible({ timeout: 10_000 })
-    await expect(this.page.getByText('Errore di indicizzazione irrecuperabile')).toBeVisible({
-      timeout: 10_000,
-    })
+    const errorAlert = this.page
+      .getByRole('alert')
+      .filter({ hasText: 'Errore di indicizzazione irrecuperabile' })
+      .first()
+
+    await expect(errorAlert).toBeVisible({ timeout: 10_000 })
+    await expect(errorAlert).toContainText('Errore di indicizzazione irrecuperabile')
   },
 )
 
