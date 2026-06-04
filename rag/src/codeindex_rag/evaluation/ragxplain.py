@@ -84,7 +84,8 @@ class GroqRAGEvaluator:
                 saw_timeout = saw_timeout or _looks_like_timeout(error)
                 logger.warning('Evaluation failed with model %s: %s', model_name, error)
 
-        assert last_error is not None
+        if last_error is None:
+            raise EvaluationError('No models were tried')
         if saw_timeout:
             raise EvaluationTimeoutError(f'Evaluator timed out: {last_error}') from last_error
         raise EvaluationError(f'Unable to evaluate: {last_error}') from last_error
