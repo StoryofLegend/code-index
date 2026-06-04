@@ -111,16 +111,7 @@ test_unit_rag:
     - job: lint_rag
   script:
     - cd rag
-    - >
-      python -m unittest
-      tests.test_chat_retrieval
-      tests.test_chunking
-      tests.test_embedding
-      tests.test_git_provider
-      tests.test_pipeline
-      tests.test_summary_context
-      tests.test_summary_generation
-      -v
+    - python -m unittest discover -s tests/unit -t . -p "test_*.py" -v
 
 test_integration:
   extends: .node_app_job
@@ -141,7 +132,7 @@ test_integration_rag:
     - job: lint_rag
   script:
     - cd rag
-    - python -m unittest tests.test_chat_endpoint tests.test_index_endpoint -v
+    - python -m unittest discover -s tests/int -t . -p "test_*.py" -v
 
 test_coverage_app:
   extends: .node_app_job
@@ -228,4 +219,4 @@ test_e2e_rag:
     - job: lint_rag
   script:
     - cd rag
-    - python -m unittest tests.test_live_shellbeats_integration -v
+    - python -m unittest discover -s tests/e2e -t . -p "test_*.py" -v

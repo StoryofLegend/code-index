@@ -14,7 +14,7 @@ from chromadb.api.client import SharedSystemClient
 from chromadb.api.types import Documents, Embeddings
 from git import Actor, Repo
 
-TESTS_ROOT = Path(__file__).resolve().parent
+TESTS_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = TESTS_ROOT.parent / 'src'
 TEST_ARTIFACTS_DIR = TESTS_ROOT / '.tmp'
 

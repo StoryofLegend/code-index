@@ -1,6 +1,6 @@
 # Testing dell'applicazione
 
-Questo documento descrive la strategia di testing, la struttura delle cartelle e i comandi disponibili per il progetto `app/`.
+Questo documento descrive la strategia di testing, la struttura delle cartelle e i comandi disponibili per i progetti `app/` e `rag/`.
 
 ## Panoramica
 
@@ -170,15 +170,177 @@ pnpm cucumber
 - `pnpm exec playwright install` — installa Chromium (condiviso con `test:e2e`).
 - La variabile d'ambiente `BASE_URL` sovrascrive `http://localhost:3000` per il world BDD (utile in CI quando si punta a un server di staging).
 
-## Coverage backend RAG
+## Testing del servizio RAG
 
-Dal servizio `rag/`:
+Questa sezione descrive la strategia di testing del servizio `rag/`, responsabile
+della pipeline di indicizzazione, del retrieval, degli embedding e degli endpoint
+FastAPI usati dall'applicazione Next.js.
+
+### Panoramica RAG
+
+| Livello     | Strumento         | Posizione          | Quando usarlo                                                        |
+| ----------- | ----------------- | ------------------ | -------------------------------------------------------------------- |
+| Unit        | unittest / pytest | `rag/tests/unit/`  | Logica isolata: chunking, embedding, retrieval, provider Git, summary |
+| Integration | unittest / pytest | `rag/tests/int/`   | Endpoint FastAPI, pipeline locale, webhook e ChromaDB temporaneo      |
+| E2E         | unittest          | `rag/tests/e2e/`   | Smoke test live opzionale con repository GitHub pubblica e Groq       |
+| Coverage    | pytest-cov        | `rag/tests/`       | Verifica della copertura minima del backend RAG                       |
+
+```text
+rag/tests/
+|-- unit/      # Test unitari su moduli isolati
+|-- int/       # Test di integrazione su endpoint e pipeline locale
+|-- e2e/       # Test live opzionali
+|-- fixtures/  # Fixture condivise tra i test
+\-- __init__.py
+```
+
+### Comandi RAG
+
+Tutti i comandi vanno eseguiti dalla cartella `rag/`.
+
+| Comando | Cosa esegue |
+| ------- | ----------- |
+| `python -m unittest discover -s tests/unit -t . -p "test_*.py" -v` | Test unitari RAG |
+| `python -m unittest discover -s tests/int -t . -p "test_*.py" -v` | Test di integrazione RAG |
+| `python -m unittest discover -s tests/e2e -t . -p "test_*.py" -v` | Test E2E live opzionali |
+| `pytest --cov` | Suite pytest con report di coverage |
+
+Prima di eseguire i test con coverage:
 
 ```bash
+cd rag
 python -m pip install -r requirements.txt -r requirements-dev.txt
 pytest --cov
 ```
 
-Il comando genera `htmlcov/index.html` e `coverage.xml` in formato Cobertura.
-La soglia minima e pari all'80%; `.coveragerc` esclude adapter verso servizi
-esterni e moduli non deterministici non coperti dalla suite standard.
+### Test unitari RAG
+
+I test unitari verificano moduli isolati della pipeline RAG senza dipendere da
+rete, servizi esterni o repository remote.
+
+La copertura attuale riguarda queste aree:
+
+| Area | Cosa viene verificato |
+| ---- | --------------------- |
+| Chunking | La suddivisione di sorgenti e README produce chunk coerenti e metadati sufficienti per retrieval e citazione delle fonti. |
+| Embedding e ChromaDB | La preparazione dei batch, il naming delle collection, il progresso dell'embedding e la gestione delle collection temporanee restano coerenti anche in caso di errore. |
+| Git provider | Il clone e la scansione della repository usano un approccio leggero e filtrano file o directory non indicizzabili, mantenendo solo contenuti utili alla pipeline RAG. |
+| Pipeline di indicizzazione | Le fasi principali della pipeline producono gli stati e i webhook attesi; clone, summary, embedding, limiti operativi e timeout generano errori controllati quando falliscono. |
+| Summary | Il contesto del summary viene costruito da README, manifest, entry point, directory tree e dipendenze; la generazione del summary gestisce anche modello primario, fallback e assenza della chiave API. |
+| Chat retrieval | Il retrieval interroga ChromaDB filtrando per repository, gestisce il fallback verso collection legacy e restituisce fonti utilizzabili dalla risposta chat. |
+
+Esempio:
+
+```bash
+cd rag
+python -m unittest discover -s tests/unit -t . -p "test_*.py" -v
+```
+
+I test unitari devono rimanere deterministici: non devono chiamare GitHub, Groq
+o ChromaDB remoto. Quando serve simulare una dipendenza esterna, usare fixture
+locali, provider fake o mock.
+
+### Test di integrazione RAG
+
+I test di integrazione verificano che piu componenti reali del servizio RAG
+funzionino insieme.
+
+La copertura attuale riguarda queste aree:
+
+| Area | Cosa viene verificato |
+| ---- | --------------------- |
+| Endpoint chat | `POST /chat` valida la domanda, invoca retrieval e generazione risposta, restituisce lo stream con token e fonti e mappa gli errori principali in risposte HTTP controllate. |
+| Endpoint indexing | `POST /index` valida l'URL Git, costruisce il job di indicizzazione, conserva i dati necessari per webhook e run corrente, e pianifica l'esecuzione in background. |
+| Pipeline completa locale | Una repository Git locale viene indicizzata con componenti reali e deterministici: clone, summary context, chunking, embedding su ChromaDB temporaneo e webhook HTTP locali. La suite verifica anche fallimenti di embedding e superamento dei limiti operativi senza lasciare collection finali incoerenti. |
+
+Esempio:
+
+```bash
+cd rag
+python -m unittest discover -s tests/int -t . -p "test_*.py" -v
+```
+
+Questi test sono pensati per essere eseguibili in CI senza rete e senza chiavi
+API reali.
+
+### Test E2E live RAG
+
+Il livello `e2e` contiene smoke test opzionali che verificano la pipeline reale
+usando:
+
+- una repository GitHub pubblica;
+- il servizio Groq per la generazione del summary;
+- webhook HTTP verso un receiver locale di test;
+- il flusso di indicizzazione fino alla fase di embedding placeholder.
+
+Il test presente in [`test_live_shellbeats_integration.py`](../rag/tests/e2e/test_live_shellbeats_integration.py)
+clona davvero la repository configurata, usa `LlamaIndexGroqSummaryGenerator`
+con Groq, invia webhook HTTP locali e verifica:
+
+- sequenza webhook `cloning`, `summarizing`, `embedding`;
+- path webhook `/api/internal/webhook`;
+- secret `X-Webhook-Secret`;
+- presenza di `commit_id` nella fase `summarizing`;
+- presenza del summary nella fase `embedding`;
+- `progress = 0` all'ingresso in `embedding`;
+- assenza di `commit_id` nel payload `embedding`;
+- campi summary `description`, `languages`, `entryPoints`, `keyDependencies`, `architecture`, `folderStructure`.
+
+Il test live resta disabilitato di default per non rendere fragile la suite
+standard e la pipeline CI.
+
+Per abilitarlo su Windows:
+
+```bash
+cd rag
+set CODEINDEX_RUN_LIVE_INTEGRATION=1
+set GROQ_API_KEY=<your-key>
+set CODEINDEX_LIVE_REPO_URL=https://github.com/espinielli/shellbeats
+python -m unittest discover -s tests/e2e -t . -p "test_*.py" -v
+```
+
+Per abilitarlo su sistemi Unix-like:
+
+```bash
+cd rag
+export CODEINDEX_RUN_LIVE_INTEGRATION=1
+export GROQ_API_KEY=<your-key>
+export CODEINDEX_LIVE_REPO_URL=https://github.com/espinielli/shellbeats
+python -m unittest discover -s tests/e2e -t . -p "test_*.py" -v
+```
+
+Il test live va usato come smoke test manuale o pre-rilascio, non come requisito
+obbligatorio della suite standard.
+
+### Coverage backend RAG
+
+Il comando:
+
+```bash
+cd rag
+pytest --cov
+```
+
+genera:
+
+- `htmlcov/index.html` per consultare il report HTML in locale o dagli artefatti GitLab.
+- `coverage.xml` in formato Cobertura per la pipeline GitLab.
+
+La soglia minima e pari all'80%. La configurazione si trova in `.coveragerc` e
+`pytest.ini`; sono esclusi dal gate i moduli adapter verso servizi esterni o
+aree non deterministiche non coperte dalla suite standard, come runtime LLM,
+server MCP di analisi statica e job runner.
+
+### Convenzioni RAG
+
+- I test standard non devono dipendere da rete, GitHub, Groq o servizi esterni.
+- Le repository usate nei test devono essere fixture locali o create dinamicamente in workspace temporanei.
+- Gli errori utente devono essere verificati tramite messaggi controllati, non tramite dettagli tecnici interni.
+- I test della pipeline devono verificare anche la coerenza dello stato in caso di errore o timeout.
+- Quando si aggiunge una nuova fase alla pipeline RAG, va aggiunto almeno un test che copra il comportamento nominale e un caso di errore rilevante.
+
+### Cosa resta fuori dalla suite standard
+
+- Il live test con GitHub e Groq resta skipped finche non vengono impostate `CODEINDEX_RUN_LIVE_INTEGRATION=1` e `GROQ_API_KEY`.
+- I test unitari e di integrazione non chiamano Groq reale e non dipendono da repository GitHub remote.
+- L'analisi statica MCP e il runtime LLM sono esclusi dal gate coverage standard, come configurato in `.coveragerc`.

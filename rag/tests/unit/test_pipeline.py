@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-TESTS_ROOT = Path(__file__).resolve().parent
+TESTS_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = TESTS_ROOT.parent / 'src'
 TEST_ARTIFACTS_DIR = TESTS_ROOT / '.tmp'
 
