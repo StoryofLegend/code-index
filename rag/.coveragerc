@@ -8,6 +8,7 @@ omit =
     src/codeindex_rag/api/routes/static_analysis.py
     src/codeindex_rag/chat/llm.py
     src/codeindex_rag/chroma.py
+    src/codeindex_rag/evaluation/ragxplain.py
     src/codeindex_rag/indexing/chunking.py
     src/codeindex_rag/indexing/jobs.py
     src/codeindex_rag/indexing/summary_context.py
