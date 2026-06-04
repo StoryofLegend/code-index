@@ -28,6 +28,9 @@ rag/
     codeindex_rag/
       ...
   tests/
+    unit/
+    int/
+    e2e/
 ```
 
 Il servizio espone `POST /index`, che accetta il payload definito in [docs/api-contracts.md](../docs/api-contracts.md) e mette in coda il job di indicizzazione in background.
@@ -50,6 +53,12 @@ Il timeout viene applicato alle fasi lunghe della pipeline (`clone`, scan dei fi
 Gli embedding vengono scritti in una collection temporanea ChromaDB e promossi alla collection finale solo al completamento della fase. Se il job fallisce o va in timeout durante l'embedding, la collection temporanea viene eliminata e la collection finale resta coerente.
 
 ## Test
+
+I test sono separati per livello:
+
+- `tests/unit/`: logica isolata, senza rete o servizi esterni.
+- `tests/int/`: endpoint FastAPI e pipeline locale con fixture deterministiche.
+- `tests/e2e/`: smoke test live opzionali.
 
 ```bash
 python -m pip install -r requirements.txt -r requirements-dev.txt
@@ -88,7 +97,7 @@ Esempio:
 set CODEINDEX_RUN_LIVE_INTEGRATION=1
 set GROQ_API_KEY=<your-key>
 set CODEINDEX_LIVE_REPO_URL=https://github.com/espinielli/shellbeats
-python -m unittest tests.test_live_shellbeats_integration -v
+python -m unittest discover -s tests/e2e -t . -p "test_*.py" -v
 ```
 
 Il test resta `skipped` di default, cosi non rende fragile la suite standard.

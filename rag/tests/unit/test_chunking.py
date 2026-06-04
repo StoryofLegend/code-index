@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-TESTS_ROOT = Path(__file__).resolve().parent
+TESTS_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = TESTS_ROOT.parent / 'src'
 
 if str(SRC_DIR) not in sys.path:
