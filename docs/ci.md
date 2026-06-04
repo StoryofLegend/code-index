@@ -41,7 +41,7 @@ pnpm run test:unit
 
 ```bash
 cd rag
-python -m unittest tests.test_chat_retrieval tests.test_chunking tests.test_embedding tests.test_git_provider tests.test_pipeline tests.test_summary_context tests.test_summary_generation -v
+python -m unittest discover -s tests/unit -t . -p "test_*.py" -v
 ```
 
 ## Test di integrazione
@@ -53,7 +53,7 @@ pnpm run test:int
 
 ```bash
 cd rag
-python -m unittest tests.test_chat_endpoint tests.test_index_endpoint -v
+python -m unittest discover -s tests/int -t . -p "test_*.py" -v
 ```
 
 ## Test end-to-end
@@ -67,7 +67,7 @@ pnpm run test:bdd
 
 ```bash
 cd rag
-python -m unittest tests.test_live_shellbeats_integration -v
+python -m unittest discover -s tests/e2e -t . -p "test_*.py" -v
 ```
 
 Il test live del servizio RAG resta skipped di default. Per abilitarlo servono le variabili `CODEINDEX_RUN_LIVE_INTEGRATION=1`, `GROQ_API_KEY` e, opzionalmente, `CODEINDEX_LIVE_REPO_URL`.
