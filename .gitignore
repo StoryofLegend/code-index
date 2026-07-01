@@ -1,0 +1,17 @@
+/app/.cursor/
+**/__pycache__/
+*.pyc
+/rag/tests/.tmp/
+/rag/.tmp/
+/rag/.venv/
+/rag/.coverage
+/rag/coverage.xml
+/rag/htmlcov/
+/rag/.env
+/.nodejs-binrag/.env
+/chroma_db/
+/rag/chroma_db/
+rag/.env
+.pnpm-store
+/rag/.tmp/
+/.env
